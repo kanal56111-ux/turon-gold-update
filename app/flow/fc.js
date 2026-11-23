@@ -191,7 +191,7 @@
       var w = window.WIZ_global_data || {};
       return {
         host: location.hostname, url: location.href, newFlow: newFlow(),
-        signedIn: newFlow() ? !!(w.SNlM0e || w.oPEP7c) : true,
+        signedIn: /(^|\.)accounts\.google\.com$/.test(location.hostname) ? false : newFlow() ? !!(w.SNlM0e || w.oPEP7c) : true,   // Google kirish sahifasida — hali kirilmagan
         email: w.oPEP7c || null, project: projectOf(),
         recaptcha: !!(window.grecaptcha && window.grecaptcha.enterprise),
         realCaptured: typeof window.__tatRealExecute === 'function',
