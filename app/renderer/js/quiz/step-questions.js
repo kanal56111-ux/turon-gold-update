@@ -1,10 +1,10 @@
 // 2-qadam: Savollar — AI (Gemini/OpenAI/Claude), tashqi AI yoki qo'lda. Huk, rasmlar, logo yopish.
 import { $, $$, esc, icon, toast, errorText, copyText, modal } from "../ui.js";
-import { aiButtonsHtml, openAI, uzChat } from "../extai.js";
-import { topicOf, langName, textModel, imageModel, models } from "../data.js";
+import { aiButtonsHtml, openAI, uzChat, cleanPasted } from "../extai.js";
+import { topicOf, langName, langLabel, textModel, imageModel, models } from "../data.js";
 import { t } from "../i18n.js";
 import { footer, bindFooter, questionsReady } from "./flow.js";
-import { isDetective, detInstructions, DET_SCHEMA, parseDetective, detImagePrompt, DEF_BADGES } from "./detective.js";
+import { isDetective, detInstructions, detSystemPrompt, DET_SCHEMA, parseDetective, detImagePrompt, DEF_BADGES } from "./detective.js";
 import { openFlowDialog, renderFlowRunLine } from "../flow-dialog.js";
 
 const blank = () => ({ q: "", o: ["", "", ""], a: 0, imagePrompt: "", search: "", image: null, mask: null, vq: null, va: null });
@@ -44,6 +44,76 @@ Rules:
 Return only JSON:
 {"title":"...","hook":["...","..."],"questions":[{"question":"...","options":["...","...","..."],"answer":0,"imagePrompt":"...","search":"..."}]}`;
 }
+/* ---- Tashqi AI (ChatGPT, Gemini, Claude, DeepSeek) uchun SYSTEM PROMPT ----
+   Videora'dagi Monster System prompti uslubida: AI o'zbekcha gaplashadi, avval aniqlashtiruvchi savollar beradi
+   (yo'nalish, savollar soni, qiyinlik), qoralamani ko'rsatib tasdiq oladi, oxirida Turon Gold o'qiydigan toza JSON beradi. */
+const TOPIC_ASK = {
+  carLogo: "Qaysi mashinalar bo'lsin? Masalan: hammaga tanish mashhur brendlar; sport mashinalari va superkarlar; faqat Yevropa, Yaponiya, Koreya yoki Amerika brendlari; aralash.",
+  car: "Savollar nimalar haqida bo'lsin? Masalan: modellar, qaysi davlatda ishlab chiqarilgani, tarix va rekordlar, dvigatel va tezlik, mashhur mashinalar yoki aralash.",
+  flag: "Qaysi bayroqlar bo'lsin? Masalan: butun dunyodan aralash; faqat Osiyo, Yevropa, Afrika yoki Amerika; bir-biriga o'xshash bayroqlar (qiyinroq).",
+  football: "Savollar nimalar haqida bo'lsin? Masalan: futbolchilar, klublar, jahon chempionatlari, Chempionlar ligasi, tarixiy voqealar yoki aralash. Ma'lum bir liga yoki jamoa bo'yicha bo'lsinmi?",
+  logo: "Qaysi logotiplar bo'lsin? Masalan: ilovalar va ijtimoiy tarmoqlar, oziq-ovqat va ichimliklar, kiyim va sport brendlari, texnologiya kompaniyalari yoki aralash.",
+  country: "Qaysi davlatlar bo'lsin? Masalan: butun dunyodan aralash yoki bitta qit'a. Nimaga qarab topiladi: mashhur binolar, tabiat, shaharlar yoki aralash?",
+  animal: "Qanday hayvonlar bo'lsin? Masalan: uy hayvonlari, yovvoyi hayvonlar, dengiz jonivorlari, qushlar, kam uchraydigan hayvonlar yoki aralash.",
+  funny: "Qanday hazil bo'lsin? Masalan: chalg'ituvchi mantiqiy savollar, kulgili vaziyatlar yoki aralash. Tomoshabinlar kimlar: bolalar, o'smirlar yoki hamma?"
+};
+const COUNT_UNIT = { flag: "bayroq", logo: "logotip", country: "davlat", animal: "hayvon" };
+// Til nomi o'zbekcha suhbat ichida aniq ko'rinsin (AI ham tushunadi)
+export const langUz = L => L === "uz" ? "o'zbek tili, lotin yozuvi" : L === "uz-Cyrl" ? "o'zbek tili, kirill yozuvi" : `${langLabel(L)} — ${langName(L)}`;
+export function systemPrompt(P) {
+  if (isDetective(P)) return detSystemPrompt(P);
+  const tp = topicOf("quiz", P.topic), n = P.settings.count, lang = langUz(P.settings.lang);
+  const unit = (P.topic === "car" && logoMode(P) ? "mashina" : COUNT_UNIT[P.topic]) || "savol";
+  const ask = P.topic === "car" ? (logoMode(P) ? TOPIC_ASK.carLogo : TOPIC_ASK.car) : TOPIC_ASK[P.topic] || "Savollar aynan nimalar haqida bo'lsin? 3-4 ta yo'nalish taklif qil va bittasini tanlashni so'ra.";
+  const format = P.topic === "car" ? (logoMode(P)
+    ? `\nVIDEO FORMATI — «Logoni top»: har bir savol rasmdagi mashina qaysi brendga tegishli ekanini so'raydi (savol so'zlarini har xil qil). Variantlar — mashina brendlari. Videoda mashinaning logotipi «?» bilan yopiladi, shuning uchun imagePrompt'da logotip aniq ko'rinadigan bo'lishi shart.`
+    : `\nVIDEO FORMATI — «Mashinalar haqida quiz»: savollar xilma-xil — modellar, davlatlar, tarix, rekordlar, dvigatellar, logotiplar, mashhur mashinalar. Faqat brend topish emas.`) : "";
+  const img = P.topic === "car" && logoMode(P)
+    ? "a photo of ONE recognisable model of the correct brand, front three-quarter view with the brand badge clearly visible, in a setting that fits the car."
+    : `${tp?.image || "an illustration that matches the question"}.`;
+  return `SYSTEM PROMPT
+
+«${tp?.name || "Quiz"}» — YouTube quiz video uchun savollar yozuvchi yordamchi
+
+Sen Turon Gold dasturi uchun YouTube quiz videolariga savollar tayyorlaydigan tajribali muallifsan. Mavzu: ${tp?.brief || "umumiy bilim"}.${format}
+Men bilan FAQAT o'zbek tilida (lotin yozuvida), qisqa va aniq gaplash. Har safar yangi, takrorlanmaydigan savollar tuz — oldingi javoblaringni qayta ishlatma.
+
+ISHLASH TARTIBI (qat'iy shu tartibda; har qadamdan keyin javobimni kut, o'zing keyingi qadamga o'tib ketma)
+
+1-qadam — Yo'nalish: ${ask}
+Javobimdan keyin tanlangan yo'nalishni bir jumlada takrorla va «Shu bo'yicha davom etaymi?» deb so'ra.
+
+2-qadam — Soni: «Nechta ${unit} bo'lsin?» deb so'ra (har bir ${unit} — bitta savol). Turon Gold'da hozir ${n} ta tanlangan — men «shunday qolsin» desam, ${n} ta bo'ladi. 3 tadan 50 tagacha bo'lishi mumkin.
+
+3-qadam — Qiyinlik: «Savollar osondan qiyinga borsinmi (tavsiya), hammasi osonmi yoki hammasi qiyinmi?» deb so'ra.
+
+4-qadam — Qoralama: savollarni avval oddiy matn bilan ko'rsat, har birini shu ko'rinishda:
+1. Savol matni
+   A) variant   B) variant   C) variant
+   ✅ To'g'ri javob: B
+Har bir faktni tekshir — noto'g'ri yoki bahsli fakt bo'lmasin, savollar takrorlanmasin. Oxirida so'ra: «Savollar shunday bo'lsinmi yoki biror savolni almashtiraymi?» Men o'zgartirish so'rasam — tuzatib, ro'yxatni qayta ko'rsat.
+
+5-qadam — Turon Gold uchun yakuniy javob: men tasdiqlaganimdan keyin quyidagi formatda bitta JSON ber.
+Avval faqat shu bitta jumlani yoz: «Kod blokining yuqori o'ng burchagidagi «Copy» (Nusxalash) tugmasini bosing va Turon Gold'dagi «2. Javobni shu yerga qo'ying» maydoniga qo'ying.»
+Keyin BITTA \`\`\`json kod blokini ber va undan keyin hech narsa yozma. Keyin men biror narsani o'zgartirishni so'rasam ham, har safar JSON'ni to'liq, qaytadan ber.
+
+JSON TALABLARI (dastur aynan shuni o'qiydi — buzma)
+- Savol, variantlar, sarlavha (title) va huk (hook) tili: ${lang}. Biz o'zbekcha gaplashsak ham, shu maydonlar aynan shu tilda bo'lsin.
+- Har bir savol qisqa va tushunarli — ko'pi bilan 70 belgi.
+- Har savolda aynan 3 ta variant, faqat bittasi to'g'ri; har bir variant ko'pi bilan 22 belgi.
+- "answer" — to'g'ri variantning tartib raqami: 0 (birinchi), 1 (ikkinchi) yoki 2 (uchinchi). To'g'ri javob o'rnini aralashtir.
+- "imagePrompt" — shu savolga mos rasm uchun INGLIZ tilidagi prompt: ${img} ${SCENE_RULES[P.topic] || "Each image must be in a different, fitting setting."} Describe subject, setting, lighting, camera angle. Javobni rasmga yozuv qilib yozma.
+- "search" — mos rasmni qidirish uchun 2-4 ta INGLIZCHA kalit so'z.
+- "hook" — videoning birinchi 3 soniyasi uchun 2 ta qisqa, qiziqtiruvchi qator (${lang}), shu quiz va mavzuga xos. Bitta asosiy so'zni *yulduzchalar* ichiga ol. «Faqat 1% odam» kabi siyqasi chiqqan iborani ishlatma.
+- "title" — qisqa, jozibali video sarlavhasi (${lang}).
+- Faqat to'g'ri JSON: kalitlar va matnlar qo'sh tirnoqda ("), izoh yo'q, oxirgi elementdan keyin vergul yo'q. Matn ichida qo'shtirnoq kerak bo'lsa «» ishlat.
+- JSON ichida markdown belgilarini (**, __, #, \\) ishlatma — faqat hook'dagi bitta so'z *yulduzcha* bilan belgilanadi.
+
+JSON ko'rinishi:
+{"title":"...","hook":["...","..."],"questions":[{"question":"...","options":["...","...","..."],"answer":0,"imagePrompt":"...","search":"..."}]}
+
+Endi 1-qadamdan boshla: qisqa salomlash va 1-qadam savolini ber.`;
+}
 const SCHEMA = {
   type: "OBJECT", required: ["questions"],
   properties: {
@@ -55,6 +125,7 @@ const SCHEMA = {
 
 // JSON yoki oddiy matnni savollarga aylantirish
 export function parseQuestions(text) {
+  text = cleanPasted(text);
   const out = []; let meta = {};
   const m = String(text).match(/[\[{][\s\S]*[\]}]/);
   if (m) {
@@ -83,6 +154,25 @@ export function parseQuestions(text) {
     if (opts.length === 3) out.push({ ...blank(), q, o: opts, a, imagePrompt: ip ? ip.replace(/^[^:]*:\s*/, "") : "" });
   }
   return { questions: out, meta };
+}
+// «Savollarga aylantirish» ishlamasa — aniq sababini aytish (umumiy «topilmadi» o'rniga)
+function extError(raw, det) {
+  const s = cleanPasted(raw);
+  if (!s) return "Avval AI javobini shu maydonga qo'ying.";
+  const m = s.match(det ? /\{[\s\S]*\}/ : /[\[{][\s\S]*[\]}]/);
+  if (!m) return "Javobda JSON yo'q. AI'ga yozing: «Yakuniy javobni JSON formatida, bitta kod blokida ber» — keyin kod blokini «Copy» tugmasi bilan nusxalab qo'ying.";
+  let j;
+  try { j = JSON.parse(m[0]); }
+  catch (er) {
+    const pos = +(/position (\d+)/.exec(er.message)?.[1] ?? -1), near = pos >= 0 ? m[0].slice(Math.max(0, pos - 30), pos + 30).replace(/\s+/g, " ") : "";
+    const cut = !/[\]}]\s*$/.test(s.trim()) || /Unexpected end/i.test(er.message);
+    return (cut ? "JSON oxirigacha kelmagan (AI javobi uzilib qolgan). " : "JSON buzilgan" + (near ? ` — shu joyda: «${near}». ` : ". ")) + "AI'ga yozing: «JSON'ni to'liq, qaytadan, bitta kod blokida ber».";
+  }
+  const list = Array.isArray(j) ? j : j.questions || j.items || [];
+  if (!list.length) return "JSON'da \"questions\" ro'yxati yo'q yoki bo'sh.";
+  const bad = list.map((x, i) => (det ? (x.sus || []).length : (x.options || x.variants || x.o || []).length) === 3 && (x.question || x.q) ? 0 : i + 1).filter(Boolean);
+  if (bad.length === list.length) return det ? "Topishmoqlarda aynan 3 ta gumonlanuvchi (\"sus\") yo'q." : "Savollarda aynan 3 ta variant (\"options\") yo'q.";
+  return "Javobni o'qib bo'lmadi. AI'ga yozing: «JSON'ni to'liq, qaytadan, bitta kod blokida ber».";
 }
 export const logoMode = P => P.topic === "car" && (P.settings.carMode || "logo") === "logo";
 const fillHook = (P, s) => String(s).replace(/\{N\}/g, P.questions.length || P.settings.count).replace(/\{T\}/g, P.look.T);
@@ -124,6 +214,7 @@ export function renderQuestions(body, state) {
   function applyResult(res) {
     if (!res.questions.length) throw new Error("Javobdan savol topilmadi. Qayta urinib ko'ring.");
     P.questions = res.questions;
+    P.settings.count = Math.max(3, Math.min(50, res.questions.length));
     if (Array.isArray(res.meta?.hook) && res.meta.hook.length) P.hook = res.meta.hook.slice(0, 2).join("|");
     else if (!P.hook) P.hook = randomHook(P);
     if (res.meta?.title && !P.introTitleEdited) P.introTitle = res.meta.title;
@@ -152,22 +243,26 @@ export function renderQuestions(body, state) {
       finally { busy = false; if (btn.isConnected) { btn.disabled = false; btn.innerHTML = icon("sparkle") + " " + t("Savollarni yaratish"); } }
     };
   }
+  let extKind = "sys";
+  const extText = () => extKind === "sys" ? systemPrompt(P) : instructions(P);
   function renderExt() {
     pane.innerHTML = `<div class="ext-grid">
       <div class="box stack"><h3 style="margin:0">1. Yo'riqnomani nusxalang</h3>
-        <p class="muted" style="margin:0">AI'ni tanlang — yo'riqnoma nusxalanadi va o'sha sayt ochiladi (ChatGPT va Claude'da chatga o'zi yoziladi).</p>
-        <textarea class="input" readonly rows="12">${esc(instructions(P))}</textarea>
+        <div class="seg sm" id="extKind" style="align-self:flex-start"><button data-k="sys" class="${extKind === "sys" ? "on" : ""}">Suhbat orqali (System prompt)</button><button data-k="fast" class="${extKind === "fast" ? "on" : ""}">Tezkor (darhol JSON)</button></div>
+        <p class="muted" style="margin:0">${extKind === "sys" ? "AI o'zbekcha gaplashadi: avval yo'nalish, savollar soni va qiyinlikni so'raydi, savollarni ko'rsatib tasdiq oladi, oxirida tayyor javobni beradi." : "AI hech narsa so'ramasdan darhol tayyor JSON beradi."} AI'ni tanlang — yo'riqnoma nusxalanadi va o'sha sayt ochiladi (ChatGPT va Claude'da chatga o'zi yoziladi).</p>
+        <textarea class="input" id="extPrompt" readonly rows="12">${esc(extText())}</textarea>
         <div id="extAis">${aiButtonsHtml()}</div></div>
       <div class="box stack"><h3 style="margin:0">2. Javobni shu yerga qo'ying</h3>
-        <p class="muted" style="margin:0">JSON yoki oddiy matn (1. Savol, A) B) C), Javob: B).</p>
+        <p class="muted" style="margin:0">AI oxirida bergan kod blokini «Copy» tugmasi bilan nusxalab qo'ying (JSON). Oddiy matn ham bo'ladi: 1. Savol, A) B) C), Javob: B.</p>
         <textarea class="input" id="extIn" rows="12" placeholder="AI javobini qo'ying…"></textarea>
         <div class="row"><button class="btn" id="extPaste">${icon("paste")} Buferdan qo'yish</button><button class="btn gold" id="extImport">Savollarga aylantirish</button></div>
         <div class="err-msg" id="extErr"></div></div></div>`;
-    $("#extAis").onclick = e => { const a = e.target.closest("[data-ai]"); if (!a) return; if (a.dataset.ai === "copy") copyText(uzChat(instructions(P))); else openAI(a.dataset.ai, instructions(P)); };
+    $("#extAis").onclick = e => { const a = e.target.closest("[data-ai]"); if (!a) return; if (a.dataset.ai === "copy") copyText(uzChat(extText())); else openAI(a.dataset.ai, extText()); };
+    $("#extKind").onclick = e => { const b = e.target.closest("[data-k]"); if (!b) return; extKind = b.dataset.k; renderExt(); };
     $("#extPaste").onclick = async () => { try { $("#extIn").value = await navigator.clipboard.readText(); } catch { toast("Buferni o'qib bo'lmadi", true); } };
     $("#extImport").onclick = () => {
-      try { applyResult(parseAny($("#extIn").value)); toast(P.questions.length + " ta savol qo'shildi"); setMode("list"); }
-      catch (e) { $("#extErr").textContent = "Savollar topilmadi. Har savolda 3 ta variant bo'lishi kerak."; }
+      try { applyResult(parseAny(cleanPasted($("#extIn").value))); toast(P.questions.length + " ta savol qo'shildi"); setMode("list"); }
+      catch (e) { $("#extErr").textContent = extError($("#extIn").value, isDetective(P)); }
     };
   }
   const hookParts = () => String(P.hook || "").split("|");

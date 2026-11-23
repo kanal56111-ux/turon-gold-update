@@ -39,16 +39,31 @@ export async function externalAI({ title = "Tashqi AI orqali", intro = "", block
         });
         const ta = cc.querySelector("#xaIn");
         ta.addEventListener("paste", () => setTimeout(() => {
-          let r; try { r = apply(ta.value); } catch (er) { r = er.message || String(er); }
+          let r; try { r = apply(cleanPasted(ta.value)); } catch (er) { r = er.message || String(er); }
           if (r === true || typeof r === "number" && r > 0) { ta.value = ""; cc.querySelector("#xaErr").textContent = ""; toast(typeof r === "number" ? `${r} ta qo'llandi` : "Qo'llandi"); if (!done || done()) cc.querySelector('[data-mv="cancel"]')?.click(); }
           else cc.querySelector("#xaErr").textContent = typeof r === "string" ? r : "Javobni o'qib bo'lmadi. AI'dan aynan so'ralgan formatda javob bering.";
         }, 30));
       },
       validate: (vv, cc) => {
         if (vv !== "apply") return true; const ta = cc.querySelector("#xaIn"); if (!ta.value.trim()) return true;
-        let r; try { r = apply(ta.value); } catch (er) { r = er.message || String(er); }
+        let r; try { r = apply(cleanPasted(ta.value)); } catch (er) { r = er.message || String(er); }
         if (r === true || typeof r === "number" && r > 0) { toast(typeof r === "number" ? `${r} ta qo'llandi` : "Qo'llandi"); return true; }
         cc.querySelector("#xaErr").textContent = typeof r === "string" ? r : "Javobni o'qib bo'lmadi."; return false;
       } });
   return v;
+}
+
+// Chatdan nusxalangan javobni tozalash: ba'zi saytlar matnni markdown/HTML ko'rinishida beradi —
+// "&#x20;" (bo'sh joy), qator oxiridagi "\", "\*" kabi qochirilgan belgilar, ```json ramkalari, ko'rinmas belgilar.
+const ENT = { nbsp: " ", amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", laquo: "«", raquo: "»", ldquo: "“", rdquo: "”", lsquo: "‘", rsquo: "’", mdash: "—", ndash: "–", hellip: "…" };
+export function cleanPasted(text) {
+  let s = String(text || "");
+  s = s.replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16)))
+       .replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d))
+       .replace(/&([a-z]+);/gi, (m, n) => ENT[n.toLowerCase()] ?? m);
+  s = s.replace(/[\u200b-\u200d\u2060\ufeff]/g, "").replace(/\u00a0/g, " ").replace(/\r\n?/g, "\n");
+  s = s.replace(/\\[ \t]*\n/g, "\n");                                  // markdown qator uzilishi: "...\" + yangi qator
+  s = s.replace(/(?<!\\)\\([*_\[\]#\-.!()>~`+{}|<])/g, "$1");           // markdown qochirishlari (JSON'da bunday escape yo'q)
+  s = s.replace(/^\s*```[a-z]*\s*$/gim, "");                              // ```json ramkasi
+  return s.trim();
 }

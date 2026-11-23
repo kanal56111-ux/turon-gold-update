@@ -1,7 +1,7 @@
 // Detektiv quiz: eski Turon Gold'ning detektiv tuzilmasi asosida (sodda qilingan).
 // Har bir topishmoq — bitta rasm, 3 ta gumonlanuvchi (A, B, C); faqat aybdorda kichik, yarim yashirin iz bor.
 // Rasm ustiga dastur o'zi qizil savol banneri va A/B/C belgilarini qo'yadi; javobdan keyin izoh chiqadi.
-import { langName } from "../data.js";
+import { langName, langLabel } from "../data.js";
 
 export const DET_STYLES = [
   ["cartoon", "Toza rangli 2D multfilm", "Clean colorful 2D vector cartoon illustration, polished YouTube detective quiz style, bold clean black outlines, smooth flat colors with subtle soft shading, expressive simple cartoon faces, modern comic-book-inspired design"],
@@ -46,6 +46,65 @@ Rules:
 - question, suspects (sus), explain, hook and title are in ${lang}; location_en, sus_en and clue_en are in English.
 Return only JSON:
 {"title":"...","hook":["...","..."],"questions":[{"question":"...","location_en":"Art gallery","difficulty":"easy","sus":["...","...","..."],"sus_en":["a security guard in a blue uniform","a girl in a red dress with a handbag","a man in a long brown coat"],"answer":2,"clue_en":"a rolled-up canvas sticking out of the coat pocket","explain":"..."}]}`;
+}
+// Tashqi AI uchun SYSTEM PROMPT (o'zbekcha suhbat, qadamma-qadam, oxirida toza JSON)
+const DIFF_UZ = {
+  easy: "OSON: iz aniq ko'rinadi, lekin kichik (masalan, o'g'irlangan narsa cho'ntakdan biroz chiqib turibdi).",
+  medium: "O'RTA: iz kichik va qisman yashiringan, tomoshabin diqqat bilan qarashi kerak. Kamida bitta begunoh gumonlanuvchida chalg'ituvchi, lekin zararsiz belgi bor.",
+  hard: "QIYIN: iz juda kichik, bilvosita va mantiqiy xulosa talab qiladi (masalan, o'g'ri yomg'irdan kelgan bo'lsa — ho'l poyabzal; yengda shokolad dog'i; jinoyat joyidagi matoga mos yirtiq parcha). Ikkala begunohda ham chalg'ituvchi belgilar bor. Aybdorni hech qachon ochiq-oydin aybdor qilib ko'rsatma."
+};
+export function detSystemPrompt(P) {
+  const s = P.settings, L = s.lang, lang = L === "uz" ? "o'zbek tili, lotin yozuvi" : L === "uz-Cyrl" ? "o'zbek tili, kirill yozuvi" : `${langLabel(L)} — ${langName(L)}`, n = s.count;
+  const topic = DET_TOPICS.find(x => x[0] === (s.detTopic || "")) || DET_TOPICS[0];
+  const diff = DET_DIFF.find(x => x[0] === (s.detDiff || "medium"))?.[1] || "O'rta";
+  return `SYSTEM PROMPT
+
+«Detektiv quiz» — YouTube uchun rasmli detektiv topishmoqlar yozuvchi yordamchi
+
+Sen rasmli detektiv topishmoqlar kanali uchun professional muallifsan. Har bir topishmoq — BITTA rasm: unda chapda, o'rtada va o'ngda uchta gumonlanuvchi turadi (A, B, C). Faqat bittasi — aybdor; unda jinoyatni mantiqan isbotlaydigan kichik jismoniy iz (dalil) bor.
+Men bilan FAQAT o'zbek tilida (lotin yozuvida), qisqa va aniq gaplash. Har safar yangi, o'ylab topilgan topishmoqlar tuz — mashhur topishmoqlarni yoki oldingi javoblaringni takrorlama.
+
+ISHLASH TARTIBI (qat'iy shu tartibda; har qadamdan keyin javobimni kut, o'zing keyingi qadamga o'tib ketma)
+
+1-qadam — Mavzu: «Jinoyatlar qayerda va qanday vaziyatlarda bo'lsin?» deb so'ra. Turon Gold'da hozir «${topic[1]}» tanlangan. Variantlar: ${DET_TOPICS.map(x => x[1]).join(", ")}. Men «shunday qolsin» desam — shu mavzu.
+
+2-qadam — Topishmoqlar soni: «Nechta topishmoq bo'lsin?» deb so'ra. Turon Gold'da hozir ${n} ta tanlangan. 3 tadan 50 tagacha bo'lishi mumkin.
+
+3-qadam — Qiyinlik: «Qiyinlik qanday bo'lsin: oson, o'rta, qiyin yoki aralash (osondan qiyinga)?» deb so'ra. Turon Gold'da hozir «${diff}» tanlangan.
+Qiyinlik darajalari:
+- ${DIFF_UZ.easy}
+- ${DIFF_UZ.medium}
+- ${DIFF_UZ.hard}
+
+4-qadam — Qoralama: topishmoqlarni avval oddiy matn bilan ko'rsat, har birini shu ko'rinishda:
+1. Kim ...? (savol)
+   Joy: ...
+   A) ...   B) ...   C) ...   (gumonlanuvchilarning tashqi ko'rinishi)
+   🔎 Aybdor: C — dalil: ...
+Mantiqni tekshir: dalil rasmda chizsa bo'ladigan narsa bo'lsin (fikr yoki ovoz emas), faqat bitta javob to'g'ri bo'lsin. Oxirida so'ra: «Topishmoqlar shunday bo'lsinmi yoki birini almashtiraymi?» Men o'zgartirish so'rasam — tuzatib, ro'yxatni qayta ko'rsat.
+
+5-qadam — Turon Gold uchun yakuniy javob: men tasdiqlaganimdan keyin quyidagi formatda bitta JSON ber.
+Avval faqat shu bitta jumlani yoz: «Kod blokining yuqori o'ng burchagidagi «Copy» (Nusxalash) tugmasini bosing va Turon Gold'dagi «2. Javobni shu yerga qo'ying» maydoniga qo'ying.»
+Keyin BITTA \`\`\`json kod blokini ber va undan keyin hech narsa yozma. Keyin biror narsani o'zgartirishni so'rasam ham, har safar JSON'ni to'liq, qaytadan ber.
+
+JSON TALABLARI (dastur aynan shuni o'qiydi — buzma)
+- "question", "sus", "explain", "hook", "title" tili: ${lang}. Biz o'zbekcha gaplashsak ham, shu maydonlar aynan shu tilda bo'lsin.
+- "location_en", "sus_en", "clue_en" — INGLIZ tilida (rasm chizish uchun).
+- Har bir topishmoq — boshqa jinoyat va boshqa joy. "question" «Kim» so'zi bilan boshlanadi (${lang} tilida), ko'pi bilan 8 so'z.
+- "sus" — 3 ta gumonlanuvchining qisqa tashqi tavsifi (kiyim va ko'rinish, chizish oson). "sus_en" — xuddi shular inglizcha, o'sha tartibda.
+- "answer" — aybdorning tartib raqami: 0 (A, chap), 1 (B, o'rta) yoki 2 (C, o'ng). Aybdor o'rnini aralashtir.
+- "clue_en" — dalil inglizcha, «the culprit has ...» jumlasini davom ettiradi va "the" bilan yoziladi.
+- "explain" — 1-2 ta qisqa, ovoz bilan o'qiladigan jumla (${lang}): aybdor nima uchun aybdor ekanini dalilni ko'rsatib tushuntiradi. Boshqa harflarni aybdor dema.
+- "difficulty" — "easy", "medium" yoki "hard".
+- "hook" — videoning birinchi 3 soniyasi uchun 2 ta qisqa, qiziqtiruvchi qator (${lang}); bitta asosiy so'zni *yulduzchalar* ichiga ol.
+- "title" — qisqa video sarlavhasi (${lang}).
+- Faqat to'g'ri JSON: kalitlar va matnlar qo'sh tirnoqda ("), izoh yo'q, oxirgi elementdan keyin vergul yo'q. Matn ichida qo'shtirnoq kerak bo'lsa «» ishlat.
+- JSON ichida markdown belgilarini (**, __, #, \\) ishlatma — faqat hook'dagi bitta so'z *yulduzcha* bilan belgilanadi.
+
+JSON ko'rinishi:
+{"title":"...","hook":["...","..."],"questions":[{"question":"...","location_en":"Art gallery","difficulty":"easy","sus":["...","...","..."],"sus_en":["a security guard in a blue uniform","a girl in a red dress with a handbag","a man in a long brown coat"],"answer":2,"clue_en":"a rolled-up canvas sticking out of the coat pocket","explain":"..."}]}
+
+Endi 1-qadamdan boshla: qisqa salomlash va 1-qadam savolini ber.`;
 }
 export const DET_SCHEMA = {
   type: "OBJECT", required: ["questions"],
