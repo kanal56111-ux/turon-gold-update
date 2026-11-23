@@ -193,6 +193,35 @@ jobs:
           [ -z "$GH_TOKEN" ] && exit 0
           gh release upload v${{ needs.version.outputs.ver }} -R $UPDATE_REPO --clobber TuronGold-iPhone-*.ipa
 
+  # iPhone (va istalgan brauzer) uchun veb-ilova: ochiq «turon-gold-update» omborining GitHub Pages sahifasiga joylanadi.
+  # Manzil: https://kanal56111-ux.github.io/turon-gold-update/ — Safari'da ochib «Bosh ekranga qo'shish».
+  web:
+    needs: version
+    if: needs.version.outputs.assets == 'yes'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Veb-ilovani yig'ish
+        run: |
+          node mobile/build-web.cjs ${{ needs.version.outputs.ver }} /turon-gold-update/
+          command -v convert >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick)
+          for s in 192 512; do convert app/build/icon.png -resize ${s}x${s} mobile/web-out/icon-$s.png; done
+          convert app/build/icon.png -resize 180x180 -background "#131021" -flatten mobile/web-out/apple-touch-icon.png
+          du -sh mobile/web-out
+      - name: GitHub Pages'ga joylash
+        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN }}" }
+        run: |
+          [ -z "$GH_TOKEN" ] && { echo "::warning::UPDATE_TOKEN yo'q — veb-ilova joylanmadi"; exit 0; }
+          cd mobile/web-out
+          git init -q -b gh-pages && git config user.name "Turon Gold" && git config user.email "actions@github.com"
+          git add -A && git commit -qm "Turon Gold veb-ilova ${{ needs.version.outputs.ver }}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${UPDATE_REPO}.git" gh-pages
+          # Pages yoqilmagan bo'lsa — yoqishga urinamiz (token ruxsati yetmasa, omborning Settings → Pages'da qo'lda yoqiladi)
+          gh api repos/${UPDATE_REPO}/pages >/dev/null 2>&1 || gh api -X POST repos/${UPDATE_REPO}/pages -f "source[branch]=gh-pages" -f "source[path]=/" || echo "::warning::GitHub Pages'ni avtomatik yoqib bo'lmadi — Settings → Pages → Branch: gh-pages"
+          gh api repos/${UPDATE_REPO}/pages -q '.html_url + " " + .status' || true
+
   # Tayyor fayllar «builds-v2» shoxchasiga ham yoziladi (95 MB dan kattasi bo'laklarga bo'linadi)
   collect:
     needs: [version, windows, mac, android, ios]

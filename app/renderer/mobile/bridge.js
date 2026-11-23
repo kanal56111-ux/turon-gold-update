@@ -491,6 +491,10 @@ AppP?.addListener?.("backButton", () => {
 const isAndroid = () => Cap?.getPlatform?.() === "android";
 const verNum = v => String(v || "").replace(/^v/, "").split(".").map(n => +n || 0).reduce((s, n) => s * 10000 + n, 0);
 async function checkUpdate(manual) {
+  if (Cap?.getPlatform?.() === "web") {   // veb-ilova (iPhone): yangi versiya sayt orqali o'zi keladi
+    try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch {}
+    return "Veb-versiya o'zi yangilanadi: ilovani yopib qayta ochsangiz, eng yangi versiya ochiladi.";
+  }
   try {
     const r = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } });
     if (!r.ok) throw 0;
