@@ -1,8 +1,9 @@
 // Ro'yxatdan o'tish va kalit — tasdiqlangan Turon Gold prototipidagi oyna (dizayn va tartib o'sha).
-// Kalit tizimi: Qurilma ID ("TG" + 14 belgi) → Telegram bot (yopiq kanal a'zoligini tekshiradi) →
-// "TURONGOLD1:<ID>" ning P-256 (ECDSA, SHA-256) imzosi → kalit "TGK-…". Dastur faqat OCHIQ kalit bilan tekshiradi;
-// maxfiy imzo kaliti faqat botda turadi. BOT bo'sh bo'lsa — "Sinov rejimida davom etish" chiqadi.
-const LICENSE = { pub: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0sSV9n1k6BP4Mb977wYLaZ6ExyW3a2IVlfv7mNeNvTLmbk1kNE9uGxwxc9OT+nuDnuFZmPXJUM0Pm4UWjGwxdQ==", bot: "Turongold_bot", prefix: "TGK-", message: "TURONGOLD1:" };
+// Kalit tizimi: Qurilma ID ("TG" + 14 belgi) → foydalanuvchi ID'ni adminga yuboradi → admin «Turon Gold kalit beruvchi»
+// dasturida "TURONGOLD1:<ID>" ni P-256 (ECDSA, SHA-256) bilan imzolaydi → kalit "TGK-…". Dastur faqat OCHIQ kalit bilan
+// tekshiradi; maxfiy imzo kaliti faqat adminlar dasturida (parol bilan qulflangan). Kalitsiz dastur ochilmaydi.
+const ADMINS = ["osonyoutube_admin", "zyrnex"];
+const LICENSE = { pub: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0sSV9n1k6BP4Mb977wYLaZ6ExyW3a2IVlfv7mNeNvTLmbk1kNE9uGxwxc9OT+nuDnuFZmPXJUM0Pm4UWjGwxdQ==", prefix: "TGK-", message: "TURONGOLD1:" };
 const KEY = "turon-gold-gate";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const store = patch => { const v = Object.assign(load(), patch); try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} return v; };
@@ -85,21 +86,21 @@ export function startGate() {
   }
   function key() {
     const copy = el("button", { type: "button", class: "btn", onClick: async () => {
-      try { await navigator.clipboard.writeText(id); copy.textContent = "Nusxalandi"; } catch { copy.textContent = shown(id); }
+      try { await navigator.clipboard.writeText(shown(id)); copy.textContent = "Nusxalandi"; } catch { copy.textContent = shown(id); }
     } }, "Nusxalash");
-    const ready = LICENSE.pub && LICENSE.bot;
     return [
       steps(2), back("register"),
       el("h2", {}, "Kalit olish"),
       el("p", {}, "Kalit faqat shu qurilmada ishlaydi va yangilanishdan keyin ham saqlanadi."),
       el("div", { class: "gate-id" }, el("small", {}, "Qurilma ID"), el("strong", {}, shown(id)), copy),
-      el("ol", {}, ["«Botdan kalit olish»ni bosing — ID botga oʻzi boradi.", "Kanalga aʼzo boʻling — bot kalitni darhol yuboradi.", "Kalitni nusxalab, keyingi oynaga qoʻying."]
+      el("ol", {}, ["Qurilma ID’ni nusxalang.", "Quyidagi adminlardan biriga yozing va ID’ni yuboring.", "Admin yuborgan kalitni keyingi oynaga qoʻying."]
         .map((t, i) => el("li", {}, el("b", {}, String(i + 1)), el("span", {}, t)))),
-      ready ? el("button", { type: "button", class: "btn gold", onClick: () => { openUrl("https://t.me/" + LICENSE.bot + "?start=" + id); setTimeout(() => show("enter"), 600); } }, "Botdan kalit olish")
-            : el("div", { class: "gate-note" }, "Kalit tizimi (Telegram bot) hali ulanmagan. Hozircha dasturni sinov rejimida ochishingiz mumkin."),
-      ready ? null : el("button", { type: "button", class: "btn gold", onClick: () => { store({ trial: true }); show("done"); } }, "Sinov rejimida davom etish"),
+      ...ADMINS.map(a => el("button", { type: "button", class: "btn gold", onClick: async () => {
+        try { await navigator.clipboard.writeText(shown(id)); } catch {}
+        openUrl("https://t.me/" + a); setTimeout(() => show("enter"), 600);
+      } }, "@" + a + " ga yozish")),
       el("button", { type: "button", class: "btn", onClick: () => show("enter") }, "Kalitim bor"),
-      ready ? el("p", { class: "gate-small" }, "Bot javob bermasa, ID’ni nusxalab adminga yuboring.") : null
+      el("p", { class: "gate-small" }, "Tugma bosilganda ID oʻzi nusxalanadi — chatga qoʻyib yuboring.")
     ];
   }
   function enter() {
@@ -113,20 +114,20 @@ export function startGate() {
     go.addEventListener("click", async () => {
       go.disabled = true;
       if (await verify(input.value, id)) { store({ licence: input.value.trim().replace(/\s+/g, "") }); licensed = true; show("done"); }
-      else { err.textContent = "Bu kalit shu qurilmaga mos emas. Botdan shu qurilma uchun kalit oling."; err.hidden = false; row.classList.add("bad"); go.disabled = false; }
+      else { err.textContent = "Bu kalit shu qurilmaga mos emas. Admindan aynan shu Qurilma ID uchun kalit oling."; err.hidden = false; row.classList.add("bad"); go.disabled = false; }
     });
     return [
       steps(3), back("key"),
       el("h2", {}, "Kalitni kiriting"),
-      el("p", {}, "Botdan kelgan kalitni shu yerga qoʻying."),
+      el("p", {}, "Admin yuborgan kalitni shu yerga qoʻying."),
       field("Kalit", row), err,
       el("div", { class: "gate-line" }, el("span", {}, "Qurilma ID"), el("span", {}, shown(id))),
       go,
-      el("p", { class: "gate-small" }, "Kalit yoʻqmi? ", el("button", { type: "button", class: "gate-link", onClick: () => show("key") }, "Botdan olish"))
+      el("p", { class: "gate-small" }, "Kalit yoʻqmi? ", el("button", { type: "button", class: "gate-link", onClick: () => show("key") }, "Adminga yozish"))
     ];
   }
   function done() {
-    const full = licensed && !!LICENSE.pub;
+    const full = licensed;
     const tick = el("div", { class: "gate-tick" }); tick.append(svg('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'));
     return [
       tick,
@@ -142,7 +143,7 @@ export function startGate() {
     id = await deviceId();
     const r = load();
     licensed = !!(r.licence && await verify(r.licence, id));
-    if (r.registered && (licensed || (r.trial && !LICENSE.bot))) { open(); return; }
+    if (licensed) { open(); return; }   // kalitsiz dastur ochilmaydi
     gate.hidden = false;
     show(!r.registered ? "register" : "key");
   })();
