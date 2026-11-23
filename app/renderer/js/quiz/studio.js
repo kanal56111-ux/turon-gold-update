@@ -326,7 +326,7 @@ export function openStudio(body, state) {
       } else if (el === "options") {
         h = `<div class="p-head"><div><h3>Javob variantlari</h3><p>To'g'ri javob yashil bo'ladi</p></div></div>
           <div class="p-sec"><h4>Ko'rinishi</h4>${seg("opt", L.opt, [["plain", "Oddiy"], ["neon", "Neon"], ["outline", "Oq ramka"]])}</div>
-          <div class="p-sec"><div class="p-row"><label>To'g'ri javob belgisi</label>${sw("show:mark", !L.hide?.mark)}</div></div>` + common("options");
+          <div class="p-sec"><div class="p-row"><label>To'g'ri javob belgisi</label>${sw("show:mark", !L.hide?.mark)}</div><div class="p-row"><label>«CORRECT!» yozuvi</label>${sw("show:correct", !L.hide?.correct)}</div></div>` + common("options");
       } else if (el === "question" || el === "image") {
         const it = sceneAt(plan, S.t).it;
         h = `<div class="p-head"><div><h3>Savol</h3><p>*so'z* — rangli ajratiladi</p></div></div>

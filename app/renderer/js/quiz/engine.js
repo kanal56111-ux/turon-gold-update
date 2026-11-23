@@ -7,7 +7,7 @@ import { K, canvas as kitCanvas, drawIntro, drawHook, drawOutro, FONT_STACK, loa
 
 export const CAT = window.TG_CATALOG;
 export const A = "app://turon/assets/quiz/";
-export const INTRO_LEN = 4.5, HOOK_LEN = 3.2, OUTRO_LEN = 5.5, ANS_MIN = 2.6, READ_MIN = 1.4, WIPE = 0.5;
+export const INTRO_LEN = 4.5, HOOK_LEN = 3.2, OUTRO_LEN = 5.5, ANS_MIN = 3.6, READ_MIN = 1.4, WIPE = 0.5;
 export const liveOf = id => CAT.live.find(x => x.id === id);
 export const liveName = it => it ? it.lab.split(" — ").pop() : "";
 
@@ -74,7 +74,7 @@ export function buildPlan(P) {
   P.questions.forEach((q, i) => {
     const vq = vOn ? q.vq : null, va = vOn && P.voice.readAnswer ? q.va : null;
     const read = Math.max(READ_MIN, (vq?.dur || 0) + 0.35);
-    const s = t, ts = s + read, js = ts + L.T, end = js + Math.max(isDetective(P) ? 4.5 : ANS_MIN, (va?.dur || 0) + 0.9);
+    const s = t, ts = s + read, js = ts + L.T, end = js + Math.max(isDetective(P) ? 4.5 : ANS_MIN, (va?.dur || 0) + 1.2);
     scenes.push({ type: "q", i, q, s, ts, js, end });
     if (/^tt-/.test(L.sfx.tick || "")) events.push({ t: ts, kind: "tickfile", id: L.sfx.tick, dur: L.T });
     else for (let k = 0; k < L.T; k++) ev(ts + k, "tick");
@@ -384,6 +384,15 @@ function drawQuestion(sc, l, t, P, plan, res) {
     const y = O.y + q.a * (O.row + O.gap) + O.row / 2;
     g.save(); xf(g, P, "options", O, k);
     try { ow.drawMark(L.mark, (O.x + O.w - 10) * k, y * k, 46 * ow.U, t - sc.js, false); } catch {}
+    g.restore();
+  }
+  // «CORRECT!» — Videora savol dizaynlaridagi kabi (yashil yorliq, ✓, nur va konfetti); taymer o'rnida chiqadi
+  if (reveal && !hidden(L, "correct") && ow.qdBanner) {
+    const T = B.timer, rv = t - sc.js, bx = base.w / 2, by = T.y + T.h / 2;
+    g.save(); g.scale(k, k);
+    try { ow.qdConfetti?.(g, bx, by, rv, sc.i + 1); } catch {}
+    g.translate(bx, by); g.scale(.9, .9); g.translate(-960, -972);
+    try { ow.qdBanner(g, null, [], null, rv); } catch {}
     g.restore();
   }
   // taymer (eski dvigatel: 331 xil, kod bilan chiziladi — sifat yo'qolmaydi)
