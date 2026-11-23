@@ -131,6 +131,20 @@ Return exactly ${n} items ordered from the smallest to the largest height_m.
 Random seed: ${Math.floor(Math.random() * 1e9)}.
 Return only JSON: {"title":"...","items":[{"name":"...","name_en":"...","height_m":1.2,"kind":"creature","view":"front","shape":"..."}],"youtube":{"title":"...","description":"...","tags":["..."]}}`;
   }
+  // Matn ichidan «Nom — 12 m» qatorlarini ajratadi. Raqam (1.) bo'lishi shart emas; - • * bilan boshlangan qatorlar ham olinadi.
+  function parseMnList(txt) {
+    const UNIT = "(km|kilometr\\w*|cm|sm|santimetr\\w*|mm|ft|feet|foot|fut|m(?:eters?|etres?|etr)?|м(?:етр\\w*)?)";
+    const NUM = "(\\d[\\d\\s,]*(?:[.,]\\d+)?)";
+    const reLine = new RegExp("^\\s*(?:\\d+\\s*[.)]\\s*|[-•*·▪►–—]\\s+)?(.+?)\\s*(?:[—\\-–:|=(]\\s*)+(?:taxminan|about|approx\\.?|~|≈)?\\s*" + NUM + "\\s*" + UNIT + "(?![a-zа-я])", "i");
+    const reTable = new RegExp("^\\s*\\|?\\s*(?:\\d+\\s*\\|\\s*)?([^|]+?)\\s*\\|[^|\\d]*?" + NUM + "\\s*" + UNIT + "(?![a-zа-я])", "i");
+    const k = u => /^k/i.test(u) ? 1000 : /^(c|s)/i.test(u) ? 0.01 : /^mm/i.test(u) ? 0.001 : /^f/i.test(u) ? 0.3048 : 1;
+    const num = s => { s = s.replace(/\s/g, ""); if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, ""); return +s.replace(",", "."); };
+    return txt.split("\n").map(l => l.replace(/[*`_#]/g, "").replace(/\s+/g, " ").trim()).filter(l => l && !/^\|?\s*[-:| ]+\|?$/.test(l))
+      .map(l => (/^\|/.test(l) && reTable.exec(l)) || reLine.exec(l)).filter(Boolean)
+      .map(m => { const name = m[1].replace(/^[\s|]+|[\s—\-–:(|=]+$/g, "").trim(), h = +(num(m[2]) * k(m[3])).toFixed(3);
+        return { name, name_en: name, height_m: h, kind: /minora|haykal|tower|statue|bino|building|khalifa|ben\b|eyfel|eiffel|mountain|tog'/i.test(name) ? "building" : "creature" }; })
+      .filter(x => x.name && x.name.length < 80 && x.height_m > 0);
+  }
   function applyList(j) {
     let it = (j.items || []).map(x => ({ name: String(x.name || "").trim(), en: String(x.name_en || x.name || "").trim(), h: +x.height_m || 0, kind: /build/i.test(x.kind) ? "building" : "creature", view: /side/i.test(x.view) ? "side" : "front", shape: String(x.shape || "").trim() })).filter(x => x.name && x.h > 0);
     if (!it.length) throw new Error("Ro'yxat topilmadi");
@@ -164,10 +178,8 @@ Return only JSON: {"title":"...","items":[{"name":"...","name_en":"...","height_
         apply: txt => {
           if (/^\s*\{/.test(txt.trim()) || /"items"\s*:/.test(txt)) applyList(JSONof(txt));
           else {
-            const items = txt.split("\n").map(l => l.replace(/[*`_#]/g, "").replace(/\s+/g, " "))
-              .map(l => /^\s*\d+\s*[.)]\s*(.+?)\s*(?:[—\-–:|(]\s*)+(?:taxminan|~|≈)?\s*(\d[\d\s]*(?:[.,]\d+)?)\s*(?:m\b|metr|м)/i.exec(l) || /^\s*\|?\s*\d+\s*\|\s*(.+?)\s*\|[^|\d]*?(\d[\d\s]*(?:[.,]\d+)?)\s*(?:m\b|metr|м)/i.exec(l)).filter(Boolean)
-              .map(m => ({ name: m[1].replace(/[\s—\-–:(]+$/, "").trim(), name_en: m[1].replace(/[\s—\-–:(]+$/, "").trim(), height_m: +m[2].replace(/\s/g, "").replace(",", "."), kind: /minora|haykal|tower|statue|bino|building|khalifa|ben\b|eyfel|eiffel/i.test(m[1]) ? "building" : "creature" }));
-            if (!items.length) return "Javobda ro'yxat topilmadi — ChatGPT'dan ro'yxatni «1. Nom — 12 m» ko'rinishida yozishini so'rang";
+            const items = parseMnList(txt);
+            if (!items.length) return "Javobda ro'yxat topilmadi — har bir qatorda nom va balandlik bo'lsin, masalan: «Fil — 4 m» yoki «1. Fil — 4 m»";
             applyList({ items });
           }
           render(); return P.items.length;
