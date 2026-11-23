@@ -66,7 +66,18 @@ html.mobile .qopts { grid-template-columns: 1fr; }
 html.mobile .studio, html.mobile .studio2, html.mobile .studio2.story2, html.mobile .montage, html.mobile .story-studio {
   display: flex !important; flex-direction: column; height: auto !important; min-height: 0; overflow: visible; }
 html.mobile .studio > *, html.mobile .studio2 > *, html.mobile .montage > *, html.mobile .story-studio > * { min-height: 0; max-height: none; overflow: visible; width: auto !important; border-left: 0; border-right: 0; }
-html.mobile [style*="grid-area: center"], html.mobile .studio2 > .center, html.mobile .montage > .center, html.mobile .story-studio > .center { order: -1; }
+/* tartib: ko'rish oynasi → bo'limlar qatori → kutubxona → sozlamalar → vaqt chizig'i */
+html.mobile .studio > .center, html.mobile .studio2 > .center, html.mobile .montage > .m-center, html.mobile .story-studio > .center { order: 1; height: calc(56.25vw + 120px); flex: none; }
+html.mobile .studio2.story2 > .center { height: calc(56.25vw + 90px); }
+html.mobile .studio > .rail, html.mobile .studio2 > .rail { order: 2; flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 6px; gap: 4px; border-right: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); scrollbar-width: none; }
+html.mobile .rail::-webkit-scrollbar { display: none; }
+html.mobile .rail-btn { flex: none; min-width: 62px; }
+html.mobile .rail-btn.on::before { display: none; }
+html.mobile .rail-sep { display: none; }
+html.mobile .studio > .lib, html.mobile .studio2 > .lib { order: 3; height: 62dvh; flex: none; border-right: 0; }
+html.mobile .studio > .props, html.mobile .studio2 > .props, html.mobile .montage > .m-props, html.mobile .story-studio > .props { order: 4; }
+html.mobile .studio > .tl, html.mobile .studio2 > .stl, html.mobile .studio2 > .tl { order: 5; height: 230px; flex: none; }
+html.mobile .studio2 .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.mobile .props, html.mobile aside.props { width: 100% !important; max-height: none !important; overflow: visible !important; border-left: 0 !important; border-top: 1px solid var(--line); }
 html.mobile .tl-main { grid-template-columns: 96px 1fr; }
 html.mobile .stl-body { grid-template-columns: 72px minmax(0, 1fr); }
@@ -81,3 +92,14 @@ html.mobile .menu-pop { right: auto; left: 0; max-width: 92vw; }
 html.mobile .toast { bottom: calc(var(--nav-h) + 10px); max-width: 92vw; }
 html.mobile .qtop > :first-child { min-width: 0; overflow: hidden; }
 html.mobile .qtop b, html.mobile .qtop strong, html.mobile .qtop h1, html.mobile .qtop h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 52vw; }
+/* hech narsa ekran enidan chiqib ketmasin */
+html.mobile .view, html.mobile .studio, html.mobile .studio2, html.mobile .montage, html.mobile .story-studio { max-width: 100vw; overflow-x: hidden; }
+html.mobile .studio > *, html.mobile .studio2 > *, html.mobile .montage > *, html.mobile .story-studio > * { max-width: 100vw; min-width: 0 !important; }
+html.mobile .center > *, html.mobile .m-center > * { max-width: 100%; min-width: 0; }
+/* loyiha oynasi: tepa panel balandligi o'zgaruvchan, qolgani tagida */
+html.mobile .qflow { height: 100dvh; grid-template-rows: auto minmax(0, 1fr); }
+html.mobile .qtop .crumb-name { width: 100%; font-size: 14px; }
+html.mobile .qtop .saved { display: none; }
+html.mobile .qbody-studio { overflow-y: auto; }
+html.mobile .qpage { padding: 14px 12px 24px; }
+html.mobile .step { white-space: nowrap; flex: none; }
