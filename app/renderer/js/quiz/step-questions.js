@@ -243,22 +243,19 @@ export function renderQuestions(body, state) {
       finally { busy = false; if (btn.isConnected) { btn.disabled = false; btn.innerHTML = icon("sparkle") + " " + t("Savollarni yaratish"); } }
     };
   }
-  let extKind = "sys";
-  const extText = () => extKind === "sys" ? systemPrompt(P) : instructions(P);
+  const extText = () => systemPrompt(P);
   function renderExt() {
     pane.innerHTML = `<div class="ext-grid">
       <div class="box stack"><h3 style="margin:0">1. Yo'riqnomani nusxalang</h3>
-        <div class="seg sm" id="extKind" style="align-self:flex-start"><button data-k="sys" class="${extKind === "sys" ? "on" : ""}">Suhbat orqali (System prompt)</button><button data-k="fast" class="${extKind === "fast" ? "on" : ""}">Tezkor (darhol JSON)</button></div>
-        <p class="muted" style="margin:0">${extKind === "sys" ? "AI o'zbekcha gaplashadi: avval yo'nalish, savollar soni va qiyinlikni so'raydi, savollarni ko'rsatib tasdiq oladi, oxirida tayyor javobni beradi." : "AI hech narsa so'ramasdan darhol tayyor JSON beradi."} AI'ni tanlang — yo'riqnoma nusxalanadi va o'sha sayt ochiladi (ChatGPT va Claude'da chatga o'zi yoziladi).</p>
+        <p class="muted" style="margin:0">AI'ni tanlang — yo'riqnoma nusxalanadi va o'sha sayt ochiladi (ChatGPT va Claude'da chatga o'zi yoziladi).</p>
         <textarea class="input" id="extPrompt" readonly rows="12">${esc(extText())}</textarea>
         <div id="extAis">${aiButtonsHtml()}</div></div>
       <div class="box stack"><h3 style="margin:0">2. Javobni shu yerga qo'ying</h3>
-        <p class="muted" style="margin:0">AI oxirida bergan kod blokini «Copy» tugmasi bilan nusxalab qo'ying (JSON). Oddiy matn ham bo'ladi: 1. Savol, A) B) C), Javob: B.</p>
+        <p class="muted" style="margin:0">JSON yoki oddiy matn (1. Savol, A) B) C), Javob: B).</p>
         <textarea class="input" id="extIn" rows="12" placeholder="AI javobini qo'ying…"></textarea>
         <div class="row"><button class="btn" id="extPaste">${icon("paste")} Buferdan qo'yish</button><button class="btn gold" id="extImport">Savollarga aylantirish</button></div>
         <div class="err-msg" id="extErr"></div></div></div>`;
     $("#extAis").onclick = e => { const a = e.target.closest("[data-ai]"); if (!a) return; if (a.dataset.ai === "copy") copyText(uzChat(extText())); else openAI(a.dataset.ai, extText()); };
-    $("#extKind").onclick = e => { const b = e.target.closest("[data-k]"); if (!b) return; extKind = b.dataset.k; renderExt(); };
     $("#extPaste").onclick = async () => { try { $("#extIn").value = await navigator.clipboard.readText(); } catch { toast("Buferni o'qib bo'lmadi", true); } };
     $("#extImport").onclick = () => {
       try { applyResult(parseAny(cleanPasted($("#extIn").value))); toast(P.questions.length + " ta savol qo'shildi"); setMode("list"); }
