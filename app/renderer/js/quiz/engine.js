@@ -17,8 +17,8 @@ export const liveName = it => it ? it.lab.split(" — ").pop() : "";
    L.charVary: "off" — bitta harakat; "moves" — o'sha personaj, har savolda boshqa harakat;
                "persona" — har savolda boshqa personaj (panda, tulki, sher…).
    1-savol doim siz tanlagan fon/personaj bilan boshlanadi. */
-export const BG_VARY = [["off", "Hammasida bitta"], ["family", "Shu to'plamdan har xil"], ["all", "Har xil fonlar"]];
-export const CHAR_VARY = [["off", "Hammasida bitta"], ["moves", "Har savolda boshqa harakat"], ["persona", "Har savolda boshqa personaj"]];
+export const BG_VARY = [["off", "Bitta"], ["family", "Shu to'plamdan"], ["all", "Har xil"]];
+export const CHAR_VARY = [["off", "Bitta"], ["moves", "Harakati boshqa"], ["persona", "Personaji boshqa"]];
 const rot = (list, cur, i) => { if (!list.length) return cur; const s = Math.max(0, list.indexOf(cur)); return list[(s + i) % list.length]; };
 export function bgFor(L, i) {
   const mode = L.bgVary || "off"; if (mode === "off" || !i) return L.bg;
@@ -436,7 +436,7 @@ function drawScene(sc, l, t, P, plan, res, imgs) {
   if (sc.type === "outro") { drawOutro(c, P.look.outro, P, imgs, l, t, P.look.bg); }
 }
 // c — dvigatel hujjatidagi canvas (oldkit.canvas)
-export function drawFrame(c, t, P, plan, res) {
+export function drawFrame(c, t, P, plan, res, fade = true) {
   const ow = K(); if (!ow || !plan.scenes.length) return;
   const imgs = res.qImages(P);
   ow.withCtx(c, () => {
@@ -457,6 +457,6 @@ export function drawFrame(c, t, P, plan, res) {
       g.fillStyle = "rgba(255,255,255,.6)"; g.fillText(P.look.wmText, (B.x + B.w) * kk, (B.y + B.h / 2) * kk); g.restore();
     }
     // boshida qoradan ochilish
-    if (t < .3) { g.fillStyle = `rgba(0,0,0,${1 - t / .3})`; g.fillRect(0, 0, W, H); }
+    if (fade && t < .3) { g.fillStyle = `rgba(0,0,0,${1 - t / .3})`; g.fillRect(0, 0, W, H); }
   });
 }

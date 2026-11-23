@@ -75,7 +75,7 @@ export function renderVoice(body, state) {
   function line(i, kind, text, clip) {
     return `<div class="vline" data-line="${i}|${kind}">
       <span class="qnum">${kind === "q" ? i + 1 : "✓"}</span><span class="vtext">${esc(text)}</span>
-      <span class="vdur">${clip ? fmt(clip.dur) : '<span class="faint">ovoz yo\'q</span>'}</span>
+      <span class="vdur">${clip ? (badClip(i, kind) ? `<span style="color:var(--bad)" title="Ovoz matnga nisbatan juda uzun — «Ovozga aylantirish» uni qayta yaratadi">⚠ ${fmt(clip.dur)}</span>` : fmt(clip.dur)) : '<span class="faint">ovoz yo\'q</span>'}</span>
       <button class="icon-btn sm" data-lplay ${clip ? "" : "disabled"} title="Eshitish">${icon("play")}</button>
       <button class="icon-btn sm" data-lgen title="${clip ? "Dasturda qayta ovozlash" : "Dasturda ovozga aylantirish"}">${icon(clip ? "refresh" : "vol")}</button>
       ${P.voice.mode === "single" ? "" : `<button class="icon-btn sm" data-lup title="Fayl yuklash">${icon("upload")}</button>`}
@@ -148,6 +148,8 @@ export function renderVoice(body, state) {
   }
   const clipOf = (i, k) => P.questions[i][k === "q" ? "vq" : "va"];
   const setClip = (i, k, c) => { P.questions[i][k === "q" ? "vq" : "va"] = c; };
+  // Gemini avval ko'rsatmani ham o'qib yuborgan ovozlar (matnga nisbatan juda uzun) — qayta yaratiladi
+  const badClip = (i, k) => { const c = clipOf(i, k); return !!(c && c.voice && !String(c.voice).startsWith("el:") && !c.single && c.dur > String(textOf(i, k)).length / 5 + 4); };
   const textOf = (i, k) => k === "q" ? P.questions[i].q : answerText(P, P.questions[i]);
 
   const eleven = () => P.voice.engine === "eleven";
@@ -194,7 +196,7 @@ export function renderVoice(body, state) {
     running = true; stopFlag = false;
     const jobs = [];
     P.questions.forEach((q, i) => { jobs.push([i, "q"]); if (P.voice.readAnswer) jobs.push([i, "a"]); });
-    const todo = jobs.filter(([i, k]) => redo || !clipOf(i, k));
+    const todo = jobs.filter(([i, k]) => redo || !clipOf(i, k) || badClip(i, k));
     const btn = $(redo ? "#vRedo" : "#vAll"), label = btn.innerHTML;
     $("#vErr").textContent = "";
     let done = 0;

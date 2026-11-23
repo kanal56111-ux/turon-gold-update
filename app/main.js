@@ -227,7 +227,7 @@ async function gemini(model, body) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const r = await withKeys("gemini", key => net.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
-          method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body)
+          method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(typeof body === "function" ? body(m) : body)
         }));
         return r.json();
       } catch (e) {
@@ -506,18 +506,33 @@ function wav(pcm, rate, channels = 1) {
 const NO_WHISPER = "Read aloud in a clear, full, confident voice at normal speaking volume, like a professional narrator. Never whisper, never murmur, no breathy or hushed voice, no ASMR, even for quiet or mysterious lines";
 function pcmLevel(pcm) { let s = 0, n = 0, hi = 0; for (let i = 0; i + 1 < pcm.length; i += 2) { const v = pcm.readInt16LE(i) / 32768; s += v * v; n++; if (Math.abs(v) > .02) hi++; } return { rms: Math.sqrt(s / Math.max(1, n)), voiced: hi / Math.max(1, n) }; }
 function normalize(pcm, target = .085) { const { rms } = pcmLevel(pcm); if (!rms) return pcm; const g = Math.min(4, target / rms), out = Buffer.alloc(pcm.length); for (let i = 0; i + 1 < pcm.length; i += 2) out.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(pcm.readInt16LE(i) * g))), i); return out; }
+// Gemini TTS so'rovi. 3.8 modellar "text"ni so'zma-so'z o'qiydi — ohang ko'rsatmasi alohida speech_metadata'da beriladi
+// (aks holda inglizcha ko'rsatmalar ham ovoz chiqarib o'qiladi). Eski (3.1 preview) modellar uchun — "ko'rsatma: matn".
+const verbatimTts = m => /3\.8|flash-lite-tts/i.test(m);
+function ttsBody(text, voice, style, plain) {
+  return m => ({ contents: [{ parts: [plain ? { text } : verbatimTts(m) ? { text, speech_metadata: { style } } : { text: style + ": " + text }] }],
+    generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } });
+}
+// Matnga nisbatan haddan uzun ovoz — model ortiqcha narsa o'qigan (masalan, ko'rsatmani)
+const ttsTooLong = (text, sec) => sec > String(text).length / 5 + 4;
 ipcMain.handle("ai:tts", async (e, { model, text, voice, style, projectId, name }) => {
-  let best = null;
+  let best = null, lastErr = null;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const st = [style, NO_WHISPER, attempt ? "IMPORTANT: speak LOUDER and fully voiced, absolutely no whisper" : ""].filter(Boolean).join(". ");
-    const res = await gemini(model, { contents: [{ parts: [{ text: st + ": " + text }] }],
-      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } });
+    // 0: ohang bilan; 1: pichirlasa — qattiqroq ohang; uzun/xato chiqsa — faqat toza matn
+    const plain = attempt > 0 && (!best || best.long), st = [style, NO_WHISPER, attempt ? "speak LOUDER and fully voiced, absolutely no whisper" : ""].filter(Boolean).join(". ");
+    let res;
+    try { res = await gemini(model, ttsBody(text, voice, st, plain)); }
+    catch (er) { lastErr = er; if (!plain && /speech_metadata|Unknown name|Invalid JSON payload/i.test(er.message || "")) continue; throw er; }
     const part = res?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
-    if (!part) { if (best) break; throw new Error("Gemini ovoz qaytarmadi. Matnni qisqartirib qayta urinib ko'ring."); }
+    if (!part) { if (best) break; continue; }
     const rate = Number(/rate=(\d+)/.exec(part.inlineData.mimeType || "")?.[1] || 24000), pcm = Buffer.from(part.inlineData.data, "base64"), lv = pcmLevel(pcm);
-    if (!best || lv.rms > best.lv.rms) best = { pcm, rate, lv };
-    if (lv.rms >= .045) break;   // oddiy ovoz — pichirlash emas
+    const long = ttsTooLong(text, pcm.length / 2 / rate);
+    const score = (long ? 0 : 10) + lv.rms;
+    if (!best || score > best.score) best = { pcm, rate, lv, long, score };
+    if (!long && lv.rms >= .045) break;   // to'g'ri uzunlik va oddiy ovoz
   }
+  if (!best) throw lastErr || new Error("Gemini ovoz qaytarmadi. Matnni qisqartirib qayta urinib ko'ring.");
+  if (best.long) throw new Error("Gemini matndan ortiqcha narsa o'qidi. «Qayta yaratish» tugmasini bosing yoki boshqa ovoz tanlang.");
   const pcm = normalize(best.pcm), rate = best.rate;
   const file = await mediaPath(projectId, safeName(name || "ovoz") + ".wav");
   await fsp.writeFile(file, wav(pcm, rate));

@@ -92,7 +92,7 @@ export function openStudio(body, state) {
     }
     function draw() {
       if (!surf || !cv.width) return;
-      drawFrame(surf, S.t, P, plan, res);
+      drawFrame(surf, S.t, P, plan, res, S.playing);   // to'xtab turganda boshidagi qoradan ochilish ko'rsatilmaydi
       g.drawImage(surf, 0, 0);
       $("#tNow").textContent = fmt(S.t);
       $("#seek").value = Math.round(S.t / plan.total * 1000);
@@ -292,6 +292,7 @@ export function openStudio(body, state) {
         if (tab.id === "mark" || tab.id === "cmt") jumpToFirstQuestion("answer");
       }
       state.save(); renderLib(); renderProps(); draw(); toast(t("Videoga qo'llandi"));
+      prepareAudio(P, plan).catch(() => {});   // yangi musiqa/effekt oldindan tayyorlansin — «Ko'rish» kutmasin
     }
 
     /* ---------- o'ng panel ---------- */
@@ -351,8 +352,10 @@ export function openStudio(body, state) {
     async function play() {
       if (S.t >= plan.total - .05) S.t = 0;
       S.loading = true; setPlayIcon(); $("#playBtn").classList.add("busy");
-      const ok = await player.start(P, plan, S.t);
-      $("#playBtn").classList.remove("busy"); S.loading = false;
+      let ok = false;
+      try { ok = await player.start(P, plan, S.t); }
+      catch (er) { console.error("preview:", er); toast("Ko'rishda xato: " + errorText(er), true); }
+      finally { if (alive2) { $("#playBtn").classList.remove("busy"); S.loading = false; setPlayIcon(); } }
       if (!ok || !alive2) return;
       S.playing = true; t0 = S.t; wall0 = performance.now(); setPlayIcon(); raf = requestAnimationFrame(loop);
     }
@@ -368,7 +371,7 @@ export function openStudio(body, state) {
       S.t = Math.max(0, Math.min(plan.total, x));
       if (S.playing) { pause(); play(); } else draw();
     }
-    function replan() { plan = buildPlan(P); if (S.t > plan.total) S.t = plan.total; renderScenes(); }
+    function replan() { plan = buildPlan(P); if (S.t > plan.total) S.t = plan.total; renderScenes(); prepareAudio(P, plan).catch(() => {}); }
     let alive2 = true;
 
     /* ---------- hodisalar ---------- */

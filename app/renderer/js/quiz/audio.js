@@ -29,9 +29,12 @@ export async function prepareAudio(P, plan) {
   await Promise.all(jobs);
 }
 
-async function schedule(ctx, P, plan, t0, out) {
-  const L = P.look, srcs = [], buses = [];
-  await prepareAudio(P, plan);
+// Ko'rishda (preview) birorta ovoz/musiqa/effekt tayyorlanishi cho'zilsa — video uni kutib qotib qolmasin:
+// umumiy kutish 10 soniya, undan keyin tayyor bo'lmaganlari shu safar o'tkazib yuboriladi (keyingi ko'rishda eshitiladi).
+const capped = (p, ms) => ms ? Promise.race([p, new Promise(ok => setTimeout(() => ok(null), ms))]) : p;
+async function schedule(ctx, P, plan, t0, out, quick) {
+  const L = P.look, srcs = [], buses = [], W = ms => quick ? ms : 0;
+  await capped(prepareAudio(P, plan).catch(() => {}), W(10000));
   const now = ctx.currentTime + 0.03;
   const bus = v => { const g = ctx.createGain(); g.gain.value = v; g.connect(out); buses.push(g); return g; };
   const sfxBus = bus(L.mute.sfx ? 0 : L.vol.sfx / 100), voiceBus = bus(L.mute.voice ? 0 : L.vol.voice / 100);
@@ -39,15 +42,16 @@ async function schedule(ctx, P, plan, t0, out) {
     let when = now + (at - t0); off = off || 0; dur = dur ?? buf.duration - off;
     if (when + dur <= now) return;
     if (when < now) { const d = now - when; off += d; dur -= d; when = now; }
+    if (!isFinite(when) || !isFinite(off) || !isFinite(dur)) return;   // buzilgan qiymat bo'lsa — shu bo'lakni o'tkazamiz, ijro to'xtamasin
     const s = ctx.createBufferSource(); s.buffer = buf; s.connect(dest); s.start(when, Math.max(0, off), Math.max(0.01, dur)); srcs.push(s);
   };
   for (const ev of plan.events) {
-    if (ev.kind === "tickfile") { const b = await ttOf(ev.id); if (b) play(b, ev.t, 0, Math.min(b.duration, ev.dur + 1.2), sfxBus); continue; }
-    const r = await sfxOf(ev.kind, ev.id); if (r) play(r.buf, ev.t + r.lead, 0, null, sfxBus);
+    if (ev.kind === "tickfile") { const b = await capped(ttOf(ev.id), W(50)); if (b) play(b, ev.t, 0, Math.min(b.duration, ev.dur + 1.2), sfxBus); continue; }
+    const r = await capped(sfxOf(ev.kind, ev.id), W(50)); if (r) play(r.buf, ev.t + r.lead, 0, null, sfxBus);
   }
-  for (const v of plan.voices) { const b = await loadBuffer(v.url).catch(() => null); if (b) play(b, v.t, v.off, Math.min(v.dur, b.duration - v.off), voiceBus); }
+  for (const v of plan.voices) { const b = await capped(loadBuffer(v.url).catch(() => null), W(50)); if (b) play(b, v.t, v.off, Math.min(v.dur || b.duration, b.duration - v.off), voiceBus); }
   // musiqa + avtomatik balandlik
-  const mb = L.music && L.music !== "none" ? await musOf(L.music) : null;
+  const mb = L.music && L.music !== "none" ? await capped(musOf(L.music), W(50)) : null;
   if (mb && !L.mute.music) {
     const mv = L.vol.music / 100, g = bus(mv), speech = plan.voices.map(v => [v.t - .15, v.t + v.dur + .25]), timers = plan.items.map(it => [it.ts, it.js]);
     const lvl = x => { for (const s of speech) if (x >= s[0] && x <= s[1]) return mv * .3; for (const s of timers) if (x >= s[0] && x <= s[1]) return Math.min(1, mv * 1.5); return mv; };
@@ -68,7 +72,7 @@ export class Player {
   async start(P, plan, t0) {
     this.stop(); this.ensure();
     const my = ++this.token;
-    const live = await schedule(this.ctx, P, plan, t0, this.master);
+    const live = await schedule(this.ctx, P, plan, t0, this.master, true);
     if (my !== this.token) { live.srcs.forEach(s => { try { s.stop(); } catch {} }); return false; }
     this.live = live; return true;
   }
