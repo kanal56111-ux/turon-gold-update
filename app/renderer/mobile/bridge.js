@@ -271,6 +271,18 @@ window.turon = {
       const url = await saveMedia(projectId, safeName(name || "ovoz") + ".wav", wavBytes(pcm, best.rate));
       return { url, duration: pcm.length / best.rate, whisper: best.lv.rms < .045 };
     },
+    freeImage: async ({ prompt, ratio, projectId, name }) => {
+      const [w, h] = ratio === "9:16" ? [768, 1344] : [1344, 768];
+      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(String(prompt || "").slice(0, 1500))}?width=${w}&height=${h}&model=flux&nologo=true&seed=${Math.floor(Math.random() * 1e9)}`;
+      let r; try { r = await fetch(url); } catch { throw new Error("Internetga ulanib bo'lmadi. Aloqani tekshiring."); }
+      const type = r.headers.get("content-type") || "";
+      if (!r.ok || !/^image\//.test(type)) {
+        const t = await r.text().catch(() => "");
+        if (r.status === 402 || r.status === 429 || /limit/i.test(t)) return { retry: +(/retry after (\d+)/i.exec(t)?.[1] || 45) };
+        throw new Error(`Bepul rasm xizmati javob bermadi (${r.status}).`);
+      }
+      return { url: await saveMedia(projectId, safeName(name || "rasm") + (type.includes("png") ? ".png" : ".jpg"), new Uint8Array(await r.arrayBuffer())) };
+    },
     elevenVoices: async () => {
       const r = await withKeys("elevenlabs", key => elFetch("https://api.elevenlabs.io/v1/voices", { headers: { "xi-api-key": key } }));
       const j = JSON.parse(new TextDecoder().decode(new Uint8Array(await r.arrayBuffer())) || "{}");

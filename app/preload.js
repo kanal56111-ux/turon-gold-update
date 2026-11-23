@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld("turon", {
     remove: id => call("keys:remove", id), test: id => call("keys:test", id)
   },
   ai: {
-    generate: (model, body) => call("ai:generate", model, body), tts: opts => call("ai:tts", opts), elevenVoices: () => call("ai:elevenVoices"), elevenTts: opts => call("ai:elevenTts", opts),
+    generate: (model, body) => call("ai:generate", model, body), tts: opts => call("ai:tts", opts), elevenVoices: () => call("ai:elevenVoices"), elevenTts: opts => call("ai:elevenTts", opts), freeImage: opts => call("ai:freeImage", opts),
     text: opts => call("ai:text", opts), image: opts => call("ai:image", opts), findLogo: opts => call("ai:findLogo", opts), describe: opts => call("ai:describe", opts), video: opts => call("ai:video", opts)
   },
   stock: { search: opts => call("stock:search", opts) },

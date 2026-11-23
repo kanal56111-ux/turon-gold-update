@@ -6,6 +6,7 @@ import { t } from "../i18n.js";
 import { footer, bindFooter, questionsReady } from "./flow.js";
 import { isDetective, detInstructions, detSystemPrompt, DET_SCHEMA, parseDetective, detImagePrompt, DEF_BADGES } from "./detective.js";
 import { openFlowDialog, renderFlowRunLine } from "../flow-dialog.js";
+import { runFree } from "../freeimg.js";
 
 const blank = () => ({ q: "", o: ["", "", ""], a: 0, imagePrompt: "", search: "", image: null, mask: null, vq: null, va: null });
 
@@ -192,6 +193,7 @@ export function renderQuestions(body, state) {
         <button class="btn sm ghost" id="copyPrompts">${icon("copy")} Promptlarni nusxalash</button>
         <button class="btn sm gold" id="autoFlow" title="Google Flow orqali hamma savollarning rasmlari ketma-ket o'zi yaratiladi va har biri o'z savoliga tushadi">${icon("sparkle")} Rasmlarni yaratish (Flow)</button>
         <button class="btn sm ghost" id="openFlow" title="Google Flow dastur ichida ochiladi; yaratilgan rasmlar savollarga o'zi tushadi">${icon("sparkle")} AI bilan chizish</button>
+        <button class="btn sm ghost" id="freeImg" title="Google hisobi va kalit kerak emas. Bepul xizmat: har 45 soniyada 1 ta rasm — rasmlar navbat bilan o'zi yaratilib, har biri o'z savoliga tushadi. Qayta bosilsa to'xtaydi.">${icon("sparkle")} Bepul rasm (ro'yxatsiz)</button>
         <div class="menu-wrap"><button class="btn sm ghost" id="uploadMenu">${icon("upload")} Rasmlarni yuklash ${icon("down")}</button>
           <div class="menu-pop" id="uploadPop" hidden><button id="bulkImg">${icon("image")} Rasmlarni belgilab tanlash</button><button id="folderImg">${icon("folder")} Butun papkani olish</button></div></div>
         <button class="btn sm" id="addQ">${icon("plus")} ${t("Savol qo'shish")}</button>
@@ -542,6 +544,21 @@ export function renderQuestions(body, state) {
       onUpdateFrame: (idx, url) => { if (P.questions[idx]) setImage(idx, url); } });
   }
   $("#autoFlow").onclick = openAutoFlow;
+  // Bepul rasm (ro'yxatsiz): rasmi yo'q savollar uchun navbat bilan
+  let freeRun = null;
+  $("#freeImg").onclick = async () => {
+    const btn = $("#freeImg");
+    if (freeRun) { freeRun.stop = true; return; }
+    const jobs = P.questions.map((q, i) => ({ n: i, prompt: q.imagePrompt || q.q, ratio: P.settings.ratio === "9:16" ? "9:16" : "16:9", name: "bepul-" + (i + 1) })).filter(j => !P.questions[j.n].image && j.prompt);
+    if (!jobs.length) return toast("Hamma savollarda rasm bor. Almashtirish uchun avval rasmni olib tashlang.");
+    freeRun = { stop: false }; const run = freeRun, label = btn.innerHTML;
+    toast(`${jobs.length} ta rasm navbat bilan yaratiladi (har biri ~45 s). Qayta bosilsa to'xtaydi.`);
+    try {
+      const r = await runFree({ projectId: P.id, jobs, isStopped: () => run.stop, onEach: (n, url) => setImage(n, url),
+        onStatus: txt => { const b = $("#freeImg"); if (b) b.innerHTML = `<span class="spin"></span> ${txt} · To'xtatish`; } });
+      toast(r.fail ? `${r.ok} ta rasm tayyor, ${r.fail} ta xato: ${r.lastErr}` : run.stop ? `To'xtatildi — ${r.ok} ta rasm tayyor` : `${r.ok} ta rasm tayyor`, !!r.fail);
+    } finally { freeRun = null; const b = $("#freeImg"); if (b) b.innerHTML = label; }
+  };
   renderFlowRunLine(body.querySelector(".qpage"), { project: flowProject(), onOpen: openAutoFlow });
   $("#uploadMenu").onclick = e => { e.stopPropagation(); $("#uploadPop").hidden = !$("#uploadPop").hidden; };
   const closeMenu = e => { if (!e.target.closest(".menu-wrap")) { const p = $("#uploadPop"); if (p) p.hidden = true; } };

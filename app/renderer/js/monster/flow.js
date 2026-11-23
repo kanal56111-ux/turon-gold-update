@@ -9,6 +9,8 @@ import { exportVideo, QUALITIES } from "../quiz/export.js";
 import { generateImages } from "../genimages.js";
 import { externalAI } from "../extai.js";
 import { openFlowDialog, renderFlowRunLine } from "../flow-dialog.js";
+import { runFree } from "../freeimg.js";
+let freeRun = null;   // bepul rasm navbati (qayta bosilsa to'xtaydi)
 
 let mw = null, mready = null;
 function loadMonster() {
@@ -189,7 +191,7 @@ Return only JSON: {"title":"...","items":[{"name":"...","name_en":"...","height_
       const f = F(), have = P.items.filter(x => x[f]).length;
       body.innerHTML = `<div class="qpage"><div class="seg" id="iMode" style="margin:0 auto 10px;width:max-content"><button data-v="sil" class="${mode === "sil" ? "on" : ""}">Siluetlar (yashil fon)</button><button data-v="real" class="${mode === "real" ? "on" : ""}">Haqiqiy rasm / video</button></div>
         <div class="qtools"><div><b>${have}/${P.items.length} ${mode === "real" ? "haqiqiy rasm" : "siluet"}</b> <span class="faint">· ${mode === "real" ? "ixtiyoriy: qahramon chiqqanda burchakdagi doirada ko'rinadi (rasm yoki video)" : "yashil fonda, qora siluet, qizil ko'zlar — fon avtomatik olib tashlanadi"}</span></div>
-        <div class="row wrap"><button class="btn sm ghost" id="iCopy">${icon("copy")} Promptlarni nusxalash (20 tadan)</button><button class="btn sm ${have < P.items.length ? "gold" : "ghost"}" id="iAuto" title="Google Flow orqali hamma qahramonlarning rasmlari o'zi yaratiladi va har biri o'z joyiga tushadi">${icon("sparkle")} Rasmlarni yaratish (Flow)</button><button class="btn sm ghost" id="iGen">${icon("sparkle")} API bilan yaratish</button><button class="btn sm ghost" id="iGpt" title="Rasmlarni ChatGPT'ning o'zida chizdirish uchun master prompt (20 tadan)">${icon("ext")} ChatGPT'da chizdirish</button><button class="btn sm ghost" id="iFlow">${icon("sparkle")} Google Flow</button>
+        <div class="row wrap"><button class="btn sm ghost" id="iCopy">${icon("copy")} Promptlarni nusxalash (20 tadan)</button><button class="btn sm ${have < P.items.length ? "gold" : "ghost"}" id="iAuto" title="Google Flow orqali hamma qahramonlarning rasmlari o'zi yaratiladi va har biri o'z joyiga tushadi">${icon("sparkle")} Rasmlarni yaratish (Flow)</button><button class="btn sm ghost" id="iGen">${icon("sparkle")} API bilan yaratish</button><button class="btn sm ghost" id="iFree" title="Google hisobi va kalit kerak emas. Bepul xizmat: har 45 soniyada 1 ta rasm — navbat bilan o'zi yaratiladi. Qayta bosilsa to'xtaydi.">${icon("sparkle")} Bepul rasm (ro'yxatsiz)</button><button class="btn sm ghost" id="iGpt" title="Rasmlarni ChatGPT'ning o'zida chizdirish uchun master prompt (20 tadan)">${icon("ext")} ChatGPT'da chizdirish</button><button class="btn sm ghost" id="iFlow">${icon("sparkle")} Google Flow</button>
         <button class="btn sm ghost" id="iFiles">${icon("image")} ${mode === "real" ? "Rasm/video tanlash" : "Rasmlarni tanlash"}</button><button class="btn sm ghost" id="iFolder">${icon("folder")} Papkadan (1.png…)</button></div></div>
         ${mode === "real" ? `<div class="box row wrap" style="max-width:1200px;margin:0 auto 10px;gap:8px;align-items:center"><b>Haqiqiy rasm ekranda necha soniya tursin</b><div class="seg" id="iPop">${[0, 2, 3, 4, 5, 6, 8, 10].map(v => `<button data-v="${v}" class="${(P.settings.pop || 0) === v ? "on" : ""}">${v ? v + " s" : "Avvalgidek"}</button>`).join("")}</div><span class="faint">Uzaytirilsa, video ham shuncha uzayadi.</span></div>` : ""}
         <div class="err-msg" id="iErr"></div>
@@ -258,6 +260,20 @@ Return only JSON: {"title":"...","items":[{"name":"...","name_en":"...","height_
       }
       if (tg.closest("#iAuto")) return openAutoFlow();
       if (tg.closest("#iGpt")) return gptMaster();
+      if (tg.closest("#iFree")) {
+        if (freeRun) { freeRun.stop = true; return; }
+        const f = F(), jobs = P.items.map((x, n) => ({ n, prompt: pr(x), ratio: mode === "real" ? "16:9" : "9:16", name: `bepul-${mode === "real" ? "real" : "siluet"}-${n + 1}` })).filter(j => !P.items[j.n][f]);
+        if (!jobs.length) return toast("Hammasida rasm bor. Almashtirish uchun avval ✕ bilan olib tashlang.");
+        freeRun = { stop: false }; const run = freeRun, btn = tg.closest("#iFree"), label = btn.innerHTML;
+        toast(`${jobs.length} ta rasm navbat bilan yaratiladi (har biri ~45 s). Qayta bosilsa to'xtaydi.`);
+        try {
+          const r = await runFree({ projectId: P.id, jobs, isStopped: () => run.stop, onEach: (n, url) => { P.items[n][f] = url; save(); const card = body.querySelector(`[data-mi="${n}"]`); if (!card) return; render(); },
+            onStatus: txt => { const b = body.querySelector("#iFree"); if (b) b.innerHTML = `<span class="spin"></span> ${txt} · To'xtatish`; } });
+          target = P.items.findIndex(x => !x[f]); render();
+          if (r.fail) $("#iErr").textContent = `${r.ok} ta rasm yaratildi, ${r.fail} ta xato: ${r.lastErr}`; else toast(run.stop ? `To'xtatildi — ${r.ok} ta rasm tayyor` : r.ok + " ta rasm yaratildi");
+        } finally { freeRun = null; const b = body.querySelector("#iFree"); if (b) b.innerHTML = label; }
+        return;
+      }
       if (tg.closest("#iGen")) {
         const f = F(), jobs = P.items.map((x, n) => ({ n, prompt: pr(x), ratio: mode === "real" ? "16:9" : "9:16", name: `${mode === "real" ? "real" : "siluet"}-${n + 1}` })).filter(j => !P.items[j.n][f]);
         if (!jobs.length) return toast("Hammasida rasm bor. Almashtirish uchun avval ✕ bilan olib tashlang.");

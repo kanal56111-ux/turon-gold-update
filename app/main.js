@@ -566,6 +566,23 @@ ipcMain.handle("ai:elevenTts", async (e, { voiceId, text, lang, model, projectId
   throw last;
 });
 
+// Bepul AI rasm (ro'yxatsiz): Pollinations, Flux. Limitga tushsa {retry: soniya} qaytaradi.
+ipcMain.handle("ai:freeImage", async (e, { prompt, ratio, projectId, name }) => {
+  const [w, h] = ratio === "9:16" ? [768, 1344] : [1344, 768];
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(String(prompt || "").slice(0, 1500))}?width=${w}&height=${h}&model=flux&nologo=true&seed=${Math.floor(Math.random() * 1e9)}`;
+  let r; try { r = await net.fetch(url); } catch { throw new Error("Internetga ulanib bo'lmadi. Aloqani tekshiring."); }
+  const type = r.headers.get("content-type") || "";
+  if (!r.ok || !/^image\//.test(type)) {
+    const t = await r.text().catch(() => "");
+    if (r.status === 402 || r.status === 429 || /limit/i.test(t)) return { retry: +(/retry after (\d+)/i.exec(t)?.[1] || 45) };
+    throw new Error(`Bepul rasm xizmati javob bermadi (${r.status}).`);
+  }
+  const buf = Buffer.from(await r.arrayBuffer());
+  const file = await mediaPath(projectId, safeName(name || "rasm") + (type.includes("png") ? ".png" : ".jpg"));
+  await fsp.writeFile(file, buf);
+  return { url: dataUrl(file) };
+});
+
 /* ---------------- loyihalar ---------------- */
 const safeId = id => /^[a-z0-9-]{8,64}$/i.test(id || "") ? id : null;
 const safeName = n => String(n).replace(/[^\w.\-]+/g, "_").slice(0, 60);
