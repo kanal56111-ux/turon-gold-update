@@ -155,8 +155,21 @@ Return only JSON: {"title":"...","items":[{"name":"...","name_en":"...","height_
     body.onchange = e => { if (e.target.dataset.f === "h") { P.items.sort((a, b) => a.h - b.h); save(); render(); } };
     body.onclick = async e => {
       const tg = e.target;
-      if (tg.closest("#lExt")) externalAI({ title: "Ro'yxatni tashqi AI'da yozish", blocks: [{ label: "Ro'yxat", text: prompt() }], placeholder: "JSON yoki: 1. Nom — 12 m",
-        apply: txt => { if (/\{/.test(txt)) applyList(JSONof(txt)); else { const items = txt.split("\n").map(l => /^\s*\d+[.)]\s*(.+?)\s*[—\-–:]\s*([\d.,]+)\s*(m|metr|м)?/i.exec(l)).filter(Boolean).map(m => ({ name: m[1], name_en: m[1], height_m: +m[2].replace(",", ".") })); if (!items.length) return "Javobda ro'yxat topilmadi"; applyList({ items }); } render(); return P.items.length; } });
+      // Videora'dagi kabi: ChatGPT / Gemini'ga Videora'ning o'z «System prompt»i yuboriladi (suhbat o'zbekcha, qadamma-qadam).
+      // Tezkor JSON varianti ikkinchi tanlov sifatida qoladi.
+      if (tg.closest("#lExt")) externalAI({ title: "Ro'yxatni ChatGPT / Gemini'da yozish", intro: "ChatGPT yoki Gemini'ni tanlang — Videora'dagi System prompt nusxalanadi va sayt ochiladi. Suhbatda mavzu va sonni tasdiqlang; tayyor ro'yxatni (1. Nom — 12 m) pastga qo'ying.",
+        blocks: [{ label: "System prompt", text: mw?.MN9_SYS || prompt() }, { label: "Tezkor (JSON)", text: prompt() }], placeholder: "Ro'yxat: 1. Nom — 12 m (yoki JSON)",
+        apply: txt => {
+          if (/^\s*\{/.test(txt.trim()) || /"items"\s*:/.test(txt)) applyList(JSONof(txt));
+          else {
+            const items = txt.split("\n").map(l => l.replace(/[*`_#]/g, "").replace(/\s+/g, " "))
+              .map(l => /^\s*\d+\s*[.)]\s*(.+?)\s*(?:[—\-–:|(]\s*)+(?:taxminan|~|≈)?\s*(\d[\d\s]*(?:[.,]\d+)?)\s*(?:m\b|metr|м)/i.exec(l) || /^\s*\|?\s*\d+\s*\|\s*(.+?)\s*\|[^|\d]*?(\d[\d\s]*(?:[.,]\d+)?)\s*(?:m\b|metr|м)/i.exec(l)).filter(Boolean)
+              .map(m => ({ name: m[1].replace(/[\s—\-–:(]+$/, "").trim(), name_en: m[1].replace(/[\s—\-–:(]+$/, "").trim(), height_m: +m[2].replace(/\s/g, "").replace(",", "."), kind: /minora|haykal|tower|statue|bino|building|khalifa|ben\b|eyfel|eiffel/i.test(m[1]) ? "building" : "creature" }));
+            if (!items.length) return "Javobda ro'yxat topilmadi — ChatGPT'dan ro'yxatni «1. Nom — 12 m» ko'rinishida yozishini so'rang";
+            applyList({ items });
+          }
+          render(); return P.items.length;
+        } });
       if (tg.closest("#lAdd")) { P.items.push({ name: "Yangi", en: "New creature", h: (P.items.at(-1)?.h || 1) * 1.2, kind: "creature", view: "front", shape: "", image: null }); save(); render(); }
       const d = tg.closest("[data-del]"); if (d) { P.items.splice(+d.dataset.del, 1); save(); render(); }
       if (tg.closest("#lGen")) {
