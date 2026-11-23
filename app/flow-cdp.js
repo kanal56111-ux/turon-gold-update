@@ -373,7 +373,9 @@ class FlowCdp {
         return reject(new Error("CDP ulanmagan"));
       }
       const id = ++this.msgId;
-      this.pending.set(id, { resolve, reject });
+      // Himoya: brauzer javob bermasa (sahifa osilib qolsa) jarayon abadiy kutib qolmasin — 3 daqiqadan keyin xato.
+      const timer = setTimeout(() => { if (this.pending.has(id)) { this.pending.delete(id); reject(new Error("Flow sahifasi javob bermadi (3 daqiqa)")); } }, 180000);
+      this.pending.set(id, { resolve: v => { clearTimeout(timer); resolve(v); }, reject: e => { clearTimeout(timer); reject(e); } });
       try {
         this.ws.send(JSON.stringify({ id, method, params }));
       } catch (e) {

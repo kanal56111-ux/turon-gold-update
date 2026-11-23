@@ -220,6 +220,8 @@ class FlowEngine {
     const existingDone = frames.filter(f => f.hasImage).length;
     const todo = frames.map((f, i) => ({ ...f, index: i })).filter(f => !f.hasImage);
 
+    this.lastAspect = aspectInfo;
+    this.lastModel = modelCode;
     this.stopRequested = false;
     this.unusualStreak = 0;
     this.queue = [...todo];
@@ -510,24 +512,45 @@ class FlowEngine {
   }
 
   async retryFailed(frames = [], aspectInfo, modelCode) {
+    if (this.state.running) return;
     const failedIndices = Object.keys(this.state.failed).map(Number);
     if (!failedIndices.length) return;
+    aspectInfo = aspectInfo || this.lastAspect || ASPECT_MAP['16:9'];
+    modelCode = modelCode || this.lastModel || this.state.model || 'BELUGA';
 
     this.state.failed = {};
     const todo = frames.map((f, i) => ({ ...f, index: i })).filter(f => failedIndices.includes(f.index));
     this.queue = [...todo];
     this.stopRequested = false;
+    this.unusualStreak = 0;
     this.state.running = true;
+    this.state.warn = false;
+    this.state.working = [];
+    this.state.message = 'Rasmlar yaratilmoqda…';
     this.emitState();
 
-    const workers = [];
-    const concurrency = Math.min(this.state.parallel, Math.max(1, this.queue.length));
-    for (let i = 0; i < concurrency; i++) {
-      workers.push(this.workerLoop(aspectInfo, modelCode));
+    try {
+      await cdp.connect();
+      await this.ensureProject(this.currentProjectBaseName);
+      const workers = [];
+      const concurrency = Math.min(this.state.parallel, Math.max(1, this.queue.length));
+      for (let i = 0; i < concurrency; i++) {
+        if (i > 0) await new Promise(r => setTimeout(r, 2000));
+        workers.push(this.workerLoop(aspectInfo, modelCode));
+      }
+      await Promise.all(workers);
+    } catch (e) {
+      this.state.message = String(e.message || e);
+      this.state.warn = true;
+    } finally {
+      this.state.running = false;
+      this.state.working = [];
+      if (!this.state.warn) {
+        const failCount = Object.keys(this.state.failed).length;
+        this.state.message = failCount > 0 ? `${this.state.done}/${this.state.total} tayyor, ${failCount} ta xato` : 'Barcha rasmlar tayyor!';
+      }
+      this.emitState();
     }
-    await Promise.all(workers);
-    this.state.running = false;
-    this.emitState();
   }
 }
 

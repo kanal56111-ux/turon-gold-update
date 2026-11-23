@@ -311,9 +311,14 @@ export async function openFlowDialog({ project, allLines, save, onUpdateFrame })
         </div>
       ` : ""}
 
+      ${!isRunning && state.warn && state.message && state.projectId === project.id ? `
+        <div class="err-msg" style="margin-top:8px;color:#ef5350;font-size:12.5px;">${esc(state.message)}</div>
+      ` : ""}
+
       ${failedCount > 0 ? `
         <div class="err-msg" style="margin-top:8px;color:#ef5350;font-size:12.5px;">
           ${failedCount} ta kadrda xatolik yuz berdi. "Xatolarni qayta urinish" tugmasini bosishingiz mumkin.
+          <div style="margin-top:4px;opacity:.85">Sabab: ${esc(String(Object.values(failedMap)[0] || "").slice(0, 220))}</div>
         </div>
       ` : ""}
 
@@ -547,14 +552,10 @@ export async function openFlowDialog({ project, allLines, save, onUpdateFrame })
             ratio: project.aspect || "16:9"
           });
 
-          if (res && res.running) {
-            toast("Google Flow yaratish jarayoni boshlandi!");
-            statusData = await turon.flow.status();
-            renderDialog();
-          } else if (res && res.error) {
-            toast(res.error, true);
-            startBtn.disabled = false;
-          }
+          statusData = await turon.flow.status();
+          renderDialog();
+          if (res && res.running) toast("Google Flow yaratish jarayoni boshlandi!");
+          else if (res && (res.error || (res.warn && res.message))) toast(res.error || res.message, true);
         } catch (er) {
           toast(errorText(er), true);
           startBtn.disabled = false;
@@ -588,6 +589,8 @@ export async function openFlowDialog({ project, allLines, save, onUpdateFrame })
           aspect: project.aspect || "16:9"
         }));
         await turon.flow.retry({ frames });
+        statusData = await turon.flow.status();
+        renderDialog();
         toast("Xatolik bo'lgan kadrlarga qayta so'rov yuborildi");
       };
     }
@@ -617,9 +620,13 @@ export async function openFlowDialog({ project, allLines, save, onUpdateFrame })
       const st = await turon.flow.status().catch(() => null);
       if (st) {
         const wasSigned = !!statusData.page?.signedIn;
+        const wasRunning = !!statusData.state?.running;
         statusData = st;
         if (!wasSigned && st.page?.signedIn && isSigningInMode) {
           isSigningInMode = false;
+          renderDialog();
+        } else if (wasRunning !== !!st.state?.running) {
+          // Jarayon boshlandi yoki tugadi — dialogni yangilash (natija / xato matni ko'rinsin)
           renderDialog();
         } else {
           updateLiveIndicators();

@@ -648,9 +648,10 @@ ipcMain.handle("flow:status", async () => {
   const browser = flowCdp.getBrowser();
   return { page, state: st, browser };
 });
-ipcMain.handle("flow:start", async (e, opts) => flowEngine.start(opts));
+// Ish fonda davom etadi: dialog darhol «Yaratilmoqda…» holatiga o'tadi, jarayon va xatolar flow:status orqali ko'rinadi.
+ipcMain.handle("flow:start", async (e, opts) => { if (!flowEngine.getState().running) flowEngine.start(opts).catch(() => {}); return flowEngine.getState(); });
 ipcMain.handle("flow:stop", async () => flowEngine.stop());
-ipcMain.handle("flow:retry", async (e, opts) => flowEngine.retryFailed(opts.frames, opts.aspectInfo, opts.modelCode));
+ipcMain.handle("flow:retry", async (e, opts) => { if (!flowEngine.getState().running) flowEngine.retryFailed(opts.frames, opts.aspectInfo, opts.modelCode).catch(() => {}); return flowEngine.getState(); });
 ipcMain.handle("flow:signIn", async () => flowCdp.openSignIn());
 ipcMain.handle("flow:signInDone", async () => {
   await flowCdp.closeSignIn();
