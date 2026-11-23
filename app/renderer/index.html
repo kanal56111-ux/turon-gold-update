@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' app:; img-src 'self' app: data: blob:; media-src 'self' app: data: blob:; font-src 'self' app: data:; style-src 'self' app: 'unsafe-inline'; script-src 'self' app:; connect-src 'self' app: data: blob:; frame-src 'self' app: https:">
+<title>Turon Gold</title>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/quiz.css">
+</head>
+<body data-mode="dark">
+<div class="shell" id="shell">
+  <aside class="side" id="side">
+    <div class="side-logo"><img src="app://turon/assets/brand/logo.png" alt="Turon Gold"></div>
+    <nav class="side-nav">
+      <button data-go="home"><i data-i="home"></i><span data-t="Bosh sahifa">Bosh sahifa</span></button>
+      <button data-go="projects"><i data-i="folder"></i><span data-t="Loyihalarim">Loyihalarim</span></button>
+      <button data-go="create"><i data-i="plus"></i><span data-t="Yaratish">Yaratish</span></button>
+      <button data-go="tutorials"><i data-i="tv"></i><span data-t="Darsliklar">Darsliklar</span></button>
+    </nav>
+    <div class="side-bottom">
+      <div class="follow" id="follow">
+        <div class="follow-pop" id="followPop">
+          <a data-social="telegram"><i data-i="telegram"></i><span>Telegram</span></a>
+          <a data-social="instagram"><i data-i="instagram"></i><span>Instagram</span></a>
+          <a data-social="youtube"><i data-i="youtube"></i><span>YouTube</span></a>
+        </div>
+      </div>
+      <div class="side-sep"></div>
+      <button data-go="settings"><i data-i="gear"></i><span data-t="Sozlamalar">Sozlamalar</span></button>
+    </div>
+  </aside>
+  <main class="view" id="view"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<div class="modal" id="modal" hidden><div class="modal-card" id="modalCard"></div></div>
+
+<script src="js/catalog.js"></script>
+<script src="js/sfx-bank.js"></script>
+<script src="vendor/mp4-muxer.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+/* Turon Gold — telefon (Android / iPhone) ko'rinishi.
+   Kompyuter interfeysi o'zgarmaydi; bu qoidalar faqat telefon ilovasida (html.mobile) ishlaydi. */
+html.mobile body { font-size: 14px; overflow: hidden; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+html.mobile { --nav-h: calc(62px + env(safe-area-inset-bottom)); }
+
+/* ---------- karkas: chap menyu → pastki menyu ---------- */
+html.mobile .shell { display: block; height: 100dvh; min-width: 0; }
+html.mobile .view { height: calc(100dvh - var(--nav-h)); padding-top: env(safe-area-inset-top); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+html.mobile body.studio-mode .view { height: 100dvh; }
+html.mobile .side { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; height: var(--nav-h); padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  flex-direction: row; align-items: center; justify-content: space-around; gap: 0; border-right: 0; border-top: 1px solid var(--line); }
+html.mobile .side-logo, html.mobile .follow, html.mobile .side-sep { display: none !important; }
+html.mobile .side-nav, html.mobile .side-bottom { flex-direction: row; flex: 4; justify-content: space-around; gap: 0; margin: 0; padding: 0; border: 0; }
+html.mobile .side-bottom { flex: 1; }
+html.mobile .side button[data-go] { flex-direction: column; justify-content: center; gap: 3px; height: 50px; min-width: 56px; padding: 0 4px; font-size: 10.5px; border-radius: 12px; }
+html.mobile .side button[data-go] span { display: block !important; white-space: nowrap; }
+html.mobile .side button[data-go] svg { width: 22px; height: 22px; }
+html.mobile .side button[data-go="create"] { color: var(--ink); background: linear-gradient(180deg, #ffd476, var(--accent-2)); border-color: transparent; }
+html.mobile .side button[data-go="create"].on { color: var(--ink); background: linear-gradient(180deg, #ffd476, var(--accent-2)); }
+html.mobile body.studio-mode .side { display: none; }
+
+/* ---------- sahifalar ---------- */
+html.mobile .page { padding: 14px 14px 28px; }
+html.mobile .page-head { flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+html.mobile .page-head h1 { font-size: 22px; }
+html.mobile h2.sec { margin: 20px 0 10px; font-size: 16px; }
+html.mobile .hero { height: 210px; border-radius: 16px; }
+html.mobile .hero-text { left: 16px; bottom: 34px; gap: 8px; }
+html.mobile .hero-text h2 { font-size: 24px; }
+html.mobile .hero-dots { left: 16px; bottom: 14px; }
+html.mobile .hero-dots i { width: 10px; } html.mobile .hero-dots i.on { width: 18px; }
+html.mobile .hero-ctrl { display: none; }
+html.mobile .tpl-grid, html.mobile .topic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+html.mobile .tpl-meta { padding: 22px 9px 8px; } html.mobile .tpl-meta b { font-size: 13px; }
+html.mobile .proj-grid { grid-template-columns: 1fr; }
+html.mobile .create-actions { grid-template-columns: 1fr; }
+html.mobile .set-grid { grid-template-columns: 1fr; gap: 12px; }
+html.mobile .set-tabs { position: static; flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; scrollbar-width: none; }
+html.mobile .set-tabs::-webkit-scrollbar { display: none; }
+html.mobile .set-tabs button { flex: none; height: 36px; border: 1px solid var(--line); border-radius: 20px; }
+html.mobile .set-tabs button.on { box-shadow: none; border-color: var(--accent); }
+html.mobile .flag-grid { grid-template-columns: repeat(2, 1fr); }
+html.mobile .te-grid, html.mobile .ext-grid, html.mobile .setup-grid, html.mobile .pw-choice, html.mobile .zm { grid-template-columns: 1fr; }
+html.mobile .pw-ais, html.mobile .stock-grid { grid-template-columns: repeat(2, 1fr); }
+html.mobile .stk-grid { grid-template-columns: repeat(3, 1fr); }
+html.mobile .style-grid, html.mobile .frame-grid, html.mobile .voice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html.mobile .row { flex-wrap: wrap; }
+html.mobile .btn { min-height: 40px; }
+html.mobile .btn.sm { min-height: 36px; }
+html.mobile .input, html.mobile select.input { height: 44px; font-size: 16px; }   /* iPhone: 16px dan kichik bo'lsa ekran kattalashib ketadi */
+html.mobile textarea.input { font-size: 16px; }
+html.mobile .modal { place-items: end center; }
+html.mobile .modal-card { width: 100vw; max-height: 90dvh; border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+
+/* ---------- loyiha oynasi (qadamlar): tepa va pastki qator ---------- */
+html.mobile .qtop { grid-template-columns: 1fr auto; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; height: auto; min-height: 56px; }
+html.mobile .qtop > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+html.mobile .qtop > :nth-child(2)::-webkit-scrollbar { display: none; }
+html.mobile .qtop > :nth-child(3) { grid-column: 2; grid-row: 1; }
+html.mobile .qfoot { grid-template-columns: auto 1fr auto; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+html.mobile .qfoot > :nth-child(2) { font-size: 12px; text-align: center; }
+html.mobile .qcard { grid-template-columns: 1fr; }
+html.mobile .qopts { grid-template-columns: 1fr; }
+
+/* ---------- studiya / montaj / ko'rish oynalari: ustunlar ketma-ket pastga ---------- */
+html.mobile .studio, html.mobile .studio2, html.mobile .studio2.story2, html.mobile .montage, html.mobile .story-studio {
+  display: flex !important; flex-direction: column; height: auto !important; min-height: 0; overflow: visible; }
+html.mobile .studio > *, html.mobile .studio2 > *, html.mobile .montage > *, html.mobile .story-studio > * { min-height: 0; max-height: none; overflow: visible; width: auto !important; border-left: 0; border-right: 0; }
+html.mobile [style*="grid-area: center"], html.mobile .studio2 > .center, html.mobile .montage > .center, html.mobile .story-studio > .center { order: -1; }
+html.mobile .props, html.mobile aside.props { width: 100% !important; max-height: none !important; overflow: visible !important; border-left: 0 !important; border-top: 1px solid var(--line); }
+html.mobile .tl-main { grid-template-columns: 96px 1fr; }
+html.mobile .stl-body { grid-template-columns: 72px minmax(0, 1fr); }
+html.mobile .m-tabs { grid-template-columns: repeat(6, minmax(52px, 1fr)); overflow-x: auto; }
+html.mobile .m-tabs button span { display: none; }
+html.mobile .transport, html.mobile .m-transport, html.mobile .stl-head { padding-left: 8px; padding-right: 8px; }
+html.mobile canvas { max-width: 100%; }
+
+/* ---------- Flow / Pinterest paneli ---------- */
+html.mobile .webpanel { top: 0; width: 100vw; padding-top: env(safe-area-inset-top); }
+html.mobile .menu-pop { right: auto; left: 0; max-width: 92vw; }
+html.mobile .toast { bottom: calc(var(--nav-h) + 10px); max-width: 92vw; }
+html.mobile .qtop > :first-child { min-width: 0; overflow: hidden; }
+html.mobile .qtop b, html.mobile .qtop strong, html.mobile .qtop h1, html.mobile .qtop h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 52vw; }

@@ -1,0 +1,9 @@
+{
+  "appId": "uz.turongold.app",
+  "appName": "Turon Gold",
+  "webDir": "www",
+  "backgroundColor": "#131021",
+  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false },
+  "ios": { "contentInset": "never", "backgroundColor": "#131021", "scrollEnabled": false },
+  "plugins": { "CapacitorHttp": { "enabled": false } }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "turon-gold-mobile",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Turon Gold — Android va iPhone (Capacitor)",
+  "scripts": { "www": "node build-www.cjs" },
+  "dependencies": {
+    "@capacitor/android": "6.2.0",
+    "@capacitor/app": "6.0.2",
+    "@capacitor/browser": "6.0.4",
+    "@capacitor/cli": "6.2.0",
+    "@capacitor/core": "6.2.0",
+    "@capacitor/filesystem": "6.0.3",
+    "@capacitor/ios": "6.2.0",
+    "@capacitor/share": "6.0.3"
+  }
+}

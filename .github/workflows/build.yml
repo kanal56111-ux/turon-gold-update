@@ -1,0 +1,194 @@
+# Turon Gold 2 — bitta koddan 4 ta versiya: Windows (.exe), Mac (.dmg), Android (.apk), iPhone (.ipa)
+# «v2» shoxchasiga push bo'lganda yig'iladi. assets/ papkasi bor bo'lsa va UPDATE_TOKEN berilgan bo'lsa,
+# tayyor fayllar ochiq «turon-gold-update» relizlariga chiqadi — o'rnatilgan dasturlar shu yerdan yangilanadi.
+name: Turon Gold 2 — yig'ish
+on:
+  push:
+    branches: [v2]
+  workflow_dispatch:
+
+env:
+  UPDATE_REPO: kanal56111-ux/turon-gold-update
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      ver: ${{ steps.v.outputs.ver }}
+      code: ${{ steps.v.outputs.code }}
+      assets: ${{ steps.v.outputs.assets }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: v
+        run: |
+          N=$(git rev-list --count HEAD)
+          echo "ver=2.0.$N" >> $GITHUB_OUTPUT
+          echo "code=$((2000 + N))" >> $GITHUB_OUTPUT
+          if [ -f assets/brand/logo.png ]; then echo "assets=yes" >> $GITHUB_OUTPUT; else echo "assets=no" >> $GITHUB_OUTPUT; echo "::warning::assets/ papkasi yo'q — fayllar yig'iladi, lekin relizga chiqmaydi"; fi
+      - name: Reliz tayyorlash
+        if: steps.v.outputs.assets == 'yes'
+        env:
+          GH_TOKEN: ${{ secrets.UPDATE_TOKEN }}
+        run: |
+          [ -z "$GH_TOKEN" ] && exit 0
+          T=v${{ steps.v.outputs.ver }}
+          gh release view $T -R $UPDATE_REPO >/dev/null 2>&1 || gh release create $T -R $UPDATE_REPO --title "Turon Gold ${{ steps.v.outputs.ver }}" --notes "Windows: .exe · Mac: .dmg · Android: .apk · iPhone: .ipa (Sideloadly)" --latest
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: ffmpeg va Java (nutq moduli uchun)
+        run: |
+          mkdir -p app/bin /tmp/ff && cd /tmp/ff && npm init -y >/dev/null && npm install ffmpeg-static@5.2.0 --no-audit --no-fund
+          cp node_modules/ffmpeg-static/ffmpeg.exe $GITHUB_WORKSPACE/app/bin/ffmpeg.exe
+          cd /tmp && curl -sSL -o jre.zip "https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jre/hotspot/normal/eclipse"
+          unzip -q jre.zip -d jre && rm -rf $GITHUB_WORKSPACE/app/speech/jre && mv jre/* $GITHUB_WORKSPACE/app/speech/jre
+          ls $GITHUB_WORKSPACE/app/speech
+      - name: Yig'ish
+        working-directory: app
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
+        run: |
+          npm version ${{ needs.version.outputs.ver }} --no-git-tag-version --allow-same-version
+          npm install --no-audit --no-fund
+          npx electron-builder --win nsis --publish never
+          ls dist
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: "app/dist/*.exe", retention-days: 14 }
+      - name: Relizga chiqarish
+        if: needs.version.outputs.assets == 'yes'
+        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN }}" }
+        run: |
+          [ -z "$GH_TOKEN" ] && exit 0
+          gh release upload v${{ needs.version.outputs.ver }} -R $UPDATE_REPO --clobber app/dist/*.exe app/dist/*.blockmap app/dist/latest.yml
+
+  mac:
+    needs: version
+    runs-on: macos-14
+    strategy:
+      matrix:
+        arch: [arm64, x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: ffmpeg va Java (${{ matrix.arch }})
+        run: |
+          mkdir -p app/bin /tmp/ff && cd /tmp/ff && npm init -y >/dev/null && npm_config_arch=${{ matrix.arch }} npm install ffmpeg-static@5.2.0 --no-audit --no-fund
+          cp node_modules/ffmpeg-static/ffmpeg $GITHUB_WORKSPACE/app/bin/ffmpeg && chmod +x $GITHUB_WORKSPACE/app/bin/ffmpeg
+          A=$([ "${{ matrix.arch }}" = arm64 ] && echo aarch64 || echo x64)
+          cd /tmp && curl -sSL -o jre.tar.gz "https://api.adoptium.net/v3/binary/latest/17/ga/mac/$A/jre/hotspot/normal/eclipse"
+          mkdir jre && tar -xzf jre.tar.gz -C jre && rm -rf $GITHUB_WORKSPACE/app/speech/jre && mv jre/*/Contents/Home $GITHUB_WORKSPACE/app/speech/jre
+          ls $GITHUB_WORKSPACE/app/speech/jre/bin | head
+      - name: Yig'ish
+        working-directory: app
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
+        run: |
+          npm version ${{ needs.version.outputs.ver }} --no-git-tag-version --allow-same-version
+          npm install --no-audit --no-fund
+          npx electron-builder --mac dmg zip --${{ matrix.arch }} --publish never
+          [ "${{ matrix.arch }}" = x64 ] && mv dist/latest-mac.yml dist/latest-mac-x64.yml || true
+          ls dist
+      - uses: actions/upload-artifact@v4
+        with: { name: "mac-${{ matrix.arch }}", path: "app/dist/*.dmg", retention-days: 14 }
+      - name: Relizga chiqarish
+        if: needs.version.outputs.assets == 'yes'
+        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN }}" }
+        run: |
+          [ -z "$GH_TOKEN" ] && exit 0
+          F="app/dist/*.dmg app/dist/*.zip"; [ -f app/dist/latest-mac.yml ] && F="$F app/dist/latest-mac.yml"
+          gh release upload v${{ needs.version.outputs.ver }} -R $UPDATE_REPO --clobber $F
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Capacitor loyihasi
+        working-directory: mobile
+        run: |
+          npm install --no-audit --no-fund
+          node build-www.cjs ${{ needs.version.outputs.ver }}
+          npx cap add android
+          command -v convert >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick)
+          G=android/app/build.gradle
+          sed -i -E "s/versionCode [0-9]+/versionCode ${{ needs.version.outputs.code }}/; s/versionName \"[^\"]*\"/versionName \"${{ needs.version.outputs.ver }}\"/" $G
+          grep -E "versionCode|versionName|applicationId" $G
+          # ikonka: Turon Gold logotipi
+          for d in android/app/src/main/res/mipmap-*; do
+            for f in ic_launcher.png ic_launcher_round.png ic_launcher_foreground.png; do
+              [ -f "$d/$f" ] || continue
+              S=$(identify -format "%w" "$d/$f"); convert ../app/build/icon.png -resize ${S}x${S} "$d/$f"
+            done
+          done
+          rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml
+      - name: APK yig'ish va imzolash
+        working-directory: mobile/android
+        run: |
+          ./gradlew assembleRelease --no-daemon
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          IN=app/build/outputs/apk/release/app-release-unsigned.apk
+          OUT=$GITHUB_WORKSPACE/TuronGold-Android-${{ needs.version.outputs.ver }}.apk
+          $BT/zipalign -f -p 4 $IN /tmp/aligned.apk
+          if [ -n "$ANDROID_KEY" ]; then echo "$ANDROID_KEY" | base64 -d > /tmp/turon.jks; KS=/tmp/turon.jks; PASS=turongold-key; ALIAS=turon
+          else keytool -genkeypair -keystore /tmp/dbg.jks -storetype PKCS12 -alias turon -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Debug"; KS=/tmp/dbg.jks; PASS=android; ALIAS=turon; echo "::warning::ANDROID_KEY yo'q — vaqtinchalik kalit"; fi
+          $BT/apksigner sign --ks $KS --ks-key-alias $ALIAS --ks-pass pass:$PASS --key-pass pass:$PASS --out $OUT /tmp/aligned.apk
+          $BT/apksigner verify $OUT && ls -la $OUT
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: "TuronGold-Android-*.apk", retention-days: 14 }
+      - name: Relizga chiqarish
+        if: needs.version.outputs.assets == 'yes'
+        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN }}" }
+        run: |
+          [ -z "$GH_TOKEN" ] || [ -z "$ANDROID_KEY" ] && exit 0
+          gh release upload v${{ needs.version.outputs.ver }} -R $UPDATE_REPO --clobber TuronGold-Android-*.apk
+
+  ios:
+    needs: version
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Capacitor loyihasi
+        working-directory: mobile
+        run: |
+          npm install --no-audit --no-fund
+          node build-www.cjs ${{ needs.version.outputs.ver }}
+          npx cap add ios
+          P=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ needs.version.outputs.ver }}" $P
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ needs.version.outputs.code }}" $P
+          for k in "NSPhotoLibraryUsageDescription:Rasm va videolarni loyihaga qo'shish uchun" "NSPhotoLibraryAddUsageDescription:Tayyor videoni galereyaga saqlash uchun" "NSCameraUsageDescription:Rasm olish uchun" "NSMicrophoneUsageDescription:Ovoz yozish uchun"; do
+            /usr/libexec/PlistBuddy -c "Add :${k%%:*} string ${k#*:}" $P 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :${k%%:*} ${k#*:}" $P
+          done
+          /usr/libexec/PlistBuddy -c "Add :UIFileSharingEnabled bool true" $P || true
+          /usr/libexec/PlistBuddy -c "Add :LSSupportsOpeningDocumentsInPlace bool true" $P || true
+          ICON=$(ls ios/App/App/Assets.xcassets/AppIcon.appiconset/*.png | head -1)
+          sips -z 1024 1024 ../app/build/icon.png --out /tmp/icon1024.png >/dev/null && sips -s format png -s formatOptions default /tmp/icon1024.png --out "$ICON" >/dev/null
+      - name: IPA yig'ish (imzosiz — Sideloadly imzolaydi)
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -destination "generic/platform=iOS" \
+            -archivePath /tmp/App.xcarchive archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -20
+          mkdir -p /tmp/ipa/Payload && cp -R /tmp/App.xcarchive/Products/Applications/App.app /tmp/ipa/Payload/
+          cd /tmp/ipa && zip -qry $GITHUB_WORKSPACE/TuronGold-iPhone-${{ needs.version.outputs.ver }}.ipa Payload && ls -la $GITHUB_WORKSPACE/*.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: iphone, path: "TuronGold-iPhone-*.ipa", retention-days: 14 }
+      - name: Relizga chiqarish
+        if: needs.version.outputs.assets == 'yes'
+        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN }}" }
+        run: |
+          [ -z "$GH_TOKEN" ] && exit 0
+          gh release upload v${{ needs.version.outputs.ver }} -R $UPDATE_REPO --clobber TuronGold-iPhone-*.ipa

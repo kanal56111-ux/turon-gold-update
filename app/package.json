@@ -1,0 +1,98 @@
+{
+  "name": "turon-gold",
+  "productName": "Turon Gold",
+  "version": "2.0.0",
+  "description": "Turon Gold — YouTube video tayyorlash",
+  "author": "Turon Gold",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --publish never",
+    "dist:mac": "electron-builder --mac dmg zip --publish never"
+  },
+  "devDependencies": {
+    "electron": "34.5.8",
+    "electron-builder": "25.1.8"
+  },
+  "dependencies": {
+    "ws": "^8.23.0",
+    "electron-updater": "6.3.9"
+  },
+  "build": {
+    "appId": "uz.turongold.desktop",
+    "productName": "Turon Gold",
+    "artifactName": "TuronGold-${os}-${arch}-${version}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "speech.js",
+      "flow-*.js",
+      "flow/**",
+      "renderer/**",
+      "speech/models.json",
+      "package.json",
+      "!**/*.log",
+      "!renderer/mobile/**"
+    ],
+    "extraResources": [
+      {
+        "from": "../assets",
+        "to": "assets"
+      },
+      {
+        "from": "bin",
+        "to": "bin"
+      },
+      {
+        "from": "speech",
+        "to": "speech",
+        "filter": [
+          "**/*",
+          "!models.json"
+        ]
+      }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "kanal56111-ux",
+        "repo": "turon-gold-update",
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "TuronGold-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Turon Gold"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.video",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "TuronGold-Mac-${arch}-${version}.${ext}"
+    },
+    "dmg": {
+      "title": "Turon Gold ${version}"
+    }
+  }
+}
