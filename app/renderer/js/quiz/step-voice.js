@@ -1,10 +1,31 @@
 // 3-qadam: Ovoz — Gemini ovozi (29 ovoz), o'z audio fayllaringiz yoki ovozsiz.
 import { $, $$, esc, icon, toast, errorText, fmt } from "../ui.js";
-import { VOICES, DEFAULT_MODELS, LANG_NAME } from "../data.js";
+import { VOICES, DEFAULT_MODELS, LANG_NAME, models } from "../data.js";
 import { footer, bindFooter } from "./flow.js";
 import { Player, durationOf, loadBuffer } from "./audio.js";
 import { cutVoice } from "../voicealign.js";
 import { copyText } from "../ui.js";
+
+// ElevenLabs ovozlari ro'yxati (bir marta yuklanadi)
+let EL_VOICES = null;
+const EL_MODEL_LIST = [["eleven_v4", "Eleven v4 — eng sifatli (o'zbekcha bor)"], ["eleven_v3", "Eleven v3"]];
+
+/* ---- Tashqi AI'dan yuklangan ko'p faylni qatorlarga avtomatik joylash ---- */
+const norm = t => String(t || "").toLowerCase().replace(/[ʻʼ'’`‘"«»“”]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+function bigrams(t) { const s = " " + norm(t) + " ", m = new Map(); for (let i = 0; i < s.length - 1; i++) { const g = s.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); } return m; }
+function similar(a, b) { const A = bigrams(a), B = bigrams(b); let inter = 0, na = 0, nb = 0; A.forEach(v => na += v); B.forEach(v => nb += v); A.forEach((v, g) => inter += Math.min(v, B.get(g) || 0)); return na + nb ? 2 * inter / (na + nb) : 0; }
+const natural = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+// Fayl nomidan: "q3", "savol 3", "3-savol", "a3", "javob_3", "3 javob" yoki faqat raqam ("03.mp3", "3 - ...")
+function byName(name, lines, readAnswer) {
+  const b = norm(name.replace(/\.[a-z0-9]{2,4}$/i, "")).replace(/\s+/g, " ");
+  let m = /(?:^| )(?:q|s|savol|question|vopros|вопрос|савол)\s?(\d{1,3})(?!\d)/.exec(b) || /(?:^| )(\d{1,3}) ?(?:savol|question|вопрос|савол|q)(?: |$)/.exec(b);
+  if (m) return lines.findIndex(l => l.k === "q" && l.i === +m[1] - 1);
+  m = /(?:^| )(?:a|j|javob|answer|otvet|ответ|жавоб)\s?(\d{1,3})(?!\d)/.exec(b) || /(?:^| )(\d{1,3}) ?(?:javob|answer|ответ|жавоб|a)(?: |$)/.exec(b);
+  if (m) return readAnswer ? lines.findIndex(l => l.k === "a" && l.i === +m[1] - 1) : -1;
+  m = /^(\d{1,3})(?: |$)/.exec(b);
+  if (m && +m[1] >= 1 && +m[1] <= lines.length) return +m[1] - 1;
+  return -1;
+}
 
 const STYLES = [
   ["lively", "Quvnoq va jonli", "Say in a lively, energetic and friendly quiz-show host voice"],
@@ -21,7 +42,7 @@ export function renderVoice(body, state) {
   body.innerHTML = `<div class="qpage">
     <div class="voice-top box">
       <div class="field"><label>Ovoz manbai</label>
-        <div class="seg" id="vMode"><button data-v="gemini">${icon("sparkle")} Gemini ovozi</button><button data-v="single">${icon("mic")} Bitta audio (avto kesish)</button><button data-v="file">${icon("upload")} Har qatorga fayl</button><button data-v="none">${icon("volX")} Ovozsiz</button></div></div>
+        <div class="seg" id="vMode"><button data-v="gemini">${icon("sparkle")} Dastur ovozi (AI)</button><button data-v="single">${icon("mic")} Bitta audio (avto kesish)</button><button data-v="file">${icon("upload")} Har qatorga fayl</button><button data-v="none">${icon("volX")} Ovozsiz</button></div></div>
       <div class="row"><button class="switch${P.voice.readAnswer ? " on" : ""}" id="vAns"></button><span>To'g'ri javobni ham o'qisin</span></div>
     </div>
     <div id="vPane"></div>
@@ -32,8 +53,8 @@ export function renderVoice(body, state) {
     $$("#vMode button").forEach(b => b.classList.toggle("on", b.dataset.v === P.voice.mode));
     if (P.voice.mode === "none") { pane.innerHTML = `<div class="empty-state box"><h3>Ovozsiz video</h3><p>Savollar faqat yozuv, taymer, ovoz effektlari va musiqa bilan chiqadi.</p></div>`; return; }
     const gem = P.voice.mode === "gemini", single = P.voice.mode === "single";
-    pane.innerHTML = `${single ? singleBox() : ""}${gem ? `<div class="box stack" style="margin-bottom:14px">
-        <div class="row" style="justify-content:space-between"><b>Diktor ovozi</b>
+    pane.innerHTML = `${single ? singleBox() : ""}${gem ? engineBox() : ""}${gem && !eleven() ? `<div class="box stack" style="margin-bottom:14px">
+        <div class="row" style="justify-content:space-between"><b>Diktor ovozi (Gemini)</b>
           <div class="row"><span class="faint">Ohang:</span><select class="input" id="vStyle" style="width:220px">${STYLES.map(([v, l]) => `<option value="${v}" ${P.voice.style === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
         <div class="voice-grid">${VOICES.map(([n, d]) => `<div class="vcard${P.voice.name === n ? " on" : ""}" data-voice="${n}">
           <button class="vplay" data-sample="${n}" title="Namunani eshitish">${icon("play")}</button><div><b>${n}</b><small>${d}</small></div></div>`).join("")}</div>
@@ -41,20 +62,22 @@ export function renderVoice(body, state) {
       <div class="box">
         <div class="row" style="justify-content:space-between;margin-bottom:10px">
           <b>Ovoz qatorlari <span class="faint" id="vStat"></span></b>
-          <div class="row">${gem ? `<button class="btn sm ghost" id="vRedo">${icon("refresh")} Hammasini qayta yaratish</button><button class="btn sm gold" id="vAll">${icon("sparkle")} Yetishmaganlarini yaratish</button>` : single ? `<span class="faint">Har bir bo'lakni ▶ bilan tekshiring</span>` : `<span class="faint">Har qatorga audio fayl yuklang (mp3, wav, m4a)</span>`}</div>
+          <div class="row">${gem ? `<button class="btn sm ghost" id="vRedo">${icon("refresh")} Hammasini qayta yaratish</button>` : single ? `<span class="faint">Har bir bo'lakni ▶ bilan tekshiring</span>` : `<button class="btn sm" id="fMulti">${icon("upload")} Ko'p faylni birdan yuklash</button>`}<button class="btn sm gold" id="vAll">${icon("vol")} ${gem ? "Ovozga aylantirish" : "Dasturda ovozga aylantirish"}</button></div>
         </div>
+        ${gem ? "" : `<p class="faint" style="margin:-4px 0 10px">${P.voice.mode === "file" ? "Boshqa AI'da (ElevenLabs va h.k.) yaratilgan fayllarni birdaniga tanlang — dastur ularni tinglab, qaysi savol yoki javob ekanini o'zi aniqlaydi va joy-joyiga qo'yadi. " : ""}«Dasturda ovozga aylantirish» ovozsiz qatorlarni ${esc(engineName())} bilan o'qitadi.</p>`}
         <div class="err-msg" id="vErr"></div>
         <div class="vlines">${P.questions.map((q, i) => line(i, "q", q.q, q.vq)).concat(P.voice.readAnswer ? [] : []).join("")}</div>
         ${P.voice.readAnswer ? `<div class="group-h" style="margin-top:14px"><span>Javob qatorlari</span></div><div class="vlines">${P.questions.map((q, i) => line(i, "a", answerText(P, q), q.va)).join("")}</div>` : ""}
       </div>`;
     stat();
+    if (gem && eleven() && !EL_VOICES) loadVoices();
   }
   function line(i, kind, text, clip) {
     return `<div class="vline" data-line="${i}|${kind}">
       <span class="qnum">${kind === "q" ? i + 1 : "✓"}</span><span class="vtext">${esc(text)}</span>
       <span class="vdur">${clip ? fmt(clip.dur) : '<span class="faint">ovoz yo\'q</span>'}</span>
       <button class="icon-btn sm" data-lplay ${clip ? "" : "disabled"} title="Eshitish">${icon("play")}</button>
-      ${P.voice.mode === "single" ? "" : P.voice.mode === "gemini" ? `<button class="icon-btn sm" data-lgen title="${clip ? "Qayta yaratish" : "Yaratish"}">${icon(clip ? "refresh" : "sparkle")}</button>` : ""}
+      <button class="icon-btn sm" data-lgen title="${clip ? "Dasturda qayta ovozlash" : "Dasturda ovozga aylantirish"}">${icon(clip ? "refresh" : "vol")}</button>
       ${P.voice.mode === "single" ? "" : `<button class="icon-btn sm" data-lup title="Fayl yuklash">${icon("upload")}</button>`}
       ${clip && P.voice.mode !== "single" ? `<button class="icon-btn sm" data-lrm title="Ovozni olib tashlash">${icon("x")}</button>` : ""}
     </div>`;
@@ -72,6 +95,41 @@ export function renderVoice(body, state) {
       <div class="row"><button class="btn gold" id="sImport">${icon("upload")} Audio import</button>
         ${src ? `<span class="muted">${esc(src.name || "audio")} · ${fmt(src.dur)}</span><span class="grow"></span><label class="faint">Sezgirlik</label><input type="range" id="sSens" min="0" max="100" value="${Math.round((P.voice.sens ?? .5) * 100)}" style="width:140px"><button class="btn sm" id="sRecut">${icon("refresh")} Qayta kesish</button>` : ""}</div>
       <div class="err-msg" id="sErr"></div></div>`;
+  }
+  async function placeFiles(files) {
+    const lines = scriptLines();
+    if (files.length === 1 && lines.length > 1) {   // bitta faylda hammasi — avtomatik kesish rejimi
+      P.voice.mode = "single"; P.voice.single = { url: files[0].url, name: files[0].name, dur: await durationOf(files[0].url) };
+      state.save(); render(); await cutSingle(); return;
+    }
+    const target = new Map(), used = new Set();
+    // 1) fayl nomidagi raqam / savol-javob belgisi bo'yicha (hammasi aniq bo'lsa)
+    const named = files.map(f => byName(f.name, lines, P.voice.readAnswer));
+    if (named.every(n => n >= 0) && new Set(named).size === named.length) named.forEach((n, j) => { target.set(j, n); used.add(n); });
+    // 2) Gemini har faylni tinglab, matni qaysi qatorga o'xshashini topadi
+    let heard = 0, noKey = "";
+    if (target.size < files.length) {
+      const tm = models(state.ctx.settings()).text, texts = [];
+      for (let j = 0; j < files.length; j++) {
+        if (target.has(j)) continue;
+        toast(`Fayllar tinglanmoqda… ${j + 1}/${files.length}`);
+        try { texts.push([j, await turon.speech.geminiText({ url: files[j].url, lang: P.settings.lang, model: tm })]); }
+        catch (er) { noKey = errorText(er); break; }
+      }
+      const pairs = [];
+      texts.forEach(([j, t]) => lines.forEach((l, n) => { if (!used.has(n)) pairs.push([similar(t, l.text), j, n]); }));
+      pairs.sort((a, b) => b[0] - a[0]);
+      for (const [sc, j, n] of pairs) { if (sc < .3 || target.has(j) || used.has(n)) continue; target.set(j, n); used.add(n); heard++; }
+    }
+    // 3) qolganlari — fayl nomi tartibida (ElevenLabs nomlari yaratilgan vaqt bo'yicha) bo'sh qatorlarga
+    const rest = files.map((f, j) => ({ ...f, j })).filter(f => !target.has(f.j)).sort(natural);
+    const free = lines.map((l, n) => n).filter(n => !used.has(n) && !clipOf(lines[n].i, lines[n].k));
+    let guessed = 0;
+    rest.forEach(f => { const n = free.shift(); if (n === undefined) return; target.set(f.j, n); guessed++; });
+    for (const [j, n] of target) { const f = files[j], l = lines[n]; setClip(l.i, l.k, { url: f.url, dur: await durationOf(f.url), file: f.name }); }
+    state.save(); render();
+    const skipped = files.length - target.size;
+    toast(`${target.size} ta fayl joylandi` + (heard ? ` (${heard} tasi tinglab aniqlandi)` : "") + (guessed ? ` · ${guessed} tasi tartib bo'yicha — ▶ bilan tekshiring` : "") + (skipped ? ` · ${skipped} tasiga bo'sh qator qolmadi` : "") + (noKey && guessed ? `. Tinglash ishlamadi: ${noKey}` : ""), !!(guessed || skipped));
   }
   async function cutSingle() {
     const src = P.voice.single; if (!src) return;
@@ -92,7 +150,38 @@ export function renderVoice(body, state) {
   const setClip = (i, k, c) => { P.questions[i][k === "q" ? "vq" : "va"] = c; };
   const textOf = (i, k) => k === "q" ? P.questions[i].q : answerText(P, P.questions[i]);
 
+  const eleven = () => P.voice.engine === "eleven";
+  const engineName = () => eleven() ? `ElevenLabs (${P.voice.el?.name || "ovoz tanlanmagan"})` : `Gemini (${P.voice.name})`;
+  function engineBox() {
+    const el = P.voice.el || {};
+    return `<div class="box stack" style="margin-bottom:14px">
+      <div class="row" style="justify-content:space-between"><b>Ovoz dvigateli</b>
+        <div class="seg" id="vEngine"><button data-e="gemini" class="${eleven() ? "" : "on"}">Gemini</button><button data-e="eleven" class="${eleven() ? "on" : ""}">ElevenLabs</button></div></div>
+      ${eleven() ? `<div class="row" style="flex-wrap:wrap;gap:8px">
+          <select class="input" id="elVoice" style="min-width:240px;flex:1">${EL_VOICES ? (EL_VOICES.length ? EL_VOICES.map(v => `<option value="${esc(v.id)}" ${el.id === v.id ? "selected" : ""}>${esc(v.name)}${v.info ? " — " + esc(v.info) : ""}</option>`).join("") : `<option value="">Hisobingizda ovoz yo'q</option>`) : `<option value="${esc(el.id || "")}">${esc(el.name || "Ovozlar yuklanmoqda…")}</option>`}</select>
+          <button class="icon-btn sm" id="elPrev" title="Namunani eshitish">${icon("play")}</button>
+          <select class="input" id="elModel" style="width:260px">${EL_MODEL_LIST.map(([v, l]) => `<option value="${v}" ${(el.model || "eleven_v4") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+          <button class="btn sm ghost" id="elReload">${icon("refresh")} Ro'yxatni yangilash</button></div>
+        <div class="err-msg" id="elErr"></div>
+        <p class="faint" style="margin:0">ElevenLabs kaliti: Sozlamalar → API kalitlar. Til loyiha tilidan olinadi (${esc(LANG_NAME[P.settings.lang] || "")}).</p>` : ""}
+    </div>`;
+  }
+  async function loadVoices(force) {
+    if (!eleven() || (EL_VOICES && !force)) return;
+    try {
+      EL_VOICES = await turon.ai.elevenVoices();
+      if (EL_VOICES.length && !EL_VOICES.some(v => v.id === P.voice.el?.id)) { const v = EL_VOICES[0]; P.voice.el = { ...(P.voice.el || {}), id: v.id, name: v.name }; state.save(); }
+      render();
+    } catch (er) { const e2 = $("#elErr"); if (e2) e2.textContent = errorText(er); }
+  }
   async function generate(i, k) {
+    if (eleven()) {
+      const el = P.voice.el || {};
+      if (!el.id) throw new Error("Avval ElevenLabs ovozini tanlang (Dastur ovozi → ElevenLabs).");
+      const r = await turon.ai.elevenTts({ voiceId: el.id, model: el.model || "eleven_v4", text: textOf(i, k), lang: P.settings.lang, projectId: P.id, name: `ovoz-${i + 1}-${k}` });
+      setClip(i, k, { url: r.url, dur: await durationOf(r.url), voice: "el:" + (el.name || el.id) });
+      state.save(); return;
+    }
     const model = state.ctx.settings().models?.tts || DEFAULT_MODELS.tts;
     const style = STYLES.find(s => s[0] === P.voice.style)?.[2] || "";
     const lang = LANG_NAME[P.settings.lang];
@@ -123,6 +212,10 @@ export function renderVoice(body, state) {
     finally { running = false; const b = $(redo ? "#vRedo" : "#vAll"); if (b) b.innerHTML = label; }
   }
 
+  pane.addEventListener("change", e => {
+    if (e.target.id === "elVoice") { const v = (EL_VOICES || []).find(x => x.id === e.target.value); if (v) { P.voice.el = { ...(P.voice.el || {}), id: v.id, name: v.name }; state.save(); } }
+    if (e.target.id === "elModel") { P.voice.el = { ...(P.voice.el || {}), model: e.target.value }; state.save(); }
+  });
   $("#vMode").onclick = e => { const b = e.target.closest("button"); if (!b || running) return; P.voice.mode = b.dataset.v; state.save(); render(); };
   $("#vAns").onclick = e => { P.voice.readAnswer = !P.voice.readAnswer; e.currentTarget.classList.toggle("on", P.voice.readAnswer); state.save(); if (P.voice.mode === "single" && P.voice.single) cutSingle(); else render(); };
   pane.onchange = e => { if (e.target.id === "vStyle") { P.voice.style = e.target.value; state.save(); } };
@@ -132,6 +225,15 @@ export function renderVoice(body, state) {
     if (sample) { e.stopPropagation(); player.file(`app://turon/assets/voices/${sample.dataset.sample}.wav`).catch(() => toast("Namuna topilmadi", true)); return; }
     const vc = t.closest("[data-voice]");
     if (vc) { P.voice.name = vc.dataset.voice; $$(".vcard").forEach(c => c.classList.toggle("on", c === vc)); state.save(); return; }
+    const eb = t.closest("#vEngine button");
+    if (eb) { if (running) return; P.voice.engine = eb.dataset.e; state.save(); render(); return; }
+    if (t.closest("#elReload")) { EL_VOICES = null; return loadVoices(true); }
+    if (t.closest("#elPrev")) { const v = (EL_VOICES || []).find(x => x.id === P.voice.el?.id); if (v?.preview) { const a = new Audio(v.preview); a.play().catch(() => toast("Namunani ochib bo'lmadi", true)); } else toast("Bu ovozda namuna yo'q", true); return; }
+    if (t.closest("#fMulti")) {
+      try { const fs = await turon.media.import(P.id, "audio", true); if (fs?.length) await placeFiles(fs); }
+      catch (er) { toast(errorText(er), true); }
+      return;
+    }
     if (t.closest("#sCopy")) { copyText(scriptLines().map(l => l.text).join("\n")); return; }
     if (t.closest("#sImport")) {
       try { const [f] = await turon.media.import(P.id, "audio", false); if (!f) return; const dur = await durationOf(f.url); P.voice.single = { url: f.url, name: f.name, dur }; await cutSingle(); }

@@ -42,7 +42,7 @@ export function openQuiz(view, P, ctx) {
   view.innerHTML = `<div class="qflow">
     <header class="qtop">
       <div class="qtop-left">
-        <button class="btn sm ghost" id="qBack" title="Loyihalarimga qaytish">${icon("chevL")} ${t("Loyihalar")}</button>
+        <button class="btn sm ghost" id="qBack" title="Bosh sahifaga qaytish">${icon("chevL")} ${t("Bosh sahifa")}</button>
         <div class="crumb"><span class="crumb-topic">${esc(topicOf("quiz", P.topic)?.name || "Quiz")}</span>
           <input class="crumb-name" id="qName" value="${esc(P.name)}" aria-label="Loyiha nomi" maxlength="80"></div>
       </div>

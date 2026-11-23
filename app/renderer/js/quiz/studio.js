@@ -2,7 +2,7 @@
 // Materiallar eski Turon Gold dvigatelidan (oldkit): galereya rasmlari o'sha dvigatelning o'zi chizadi.
 import { $, $$, esc, icon, toast, errorText, fmt, modal, paintIcons } from "../ui.js";
 import { t } from "../i18n.js";
-import { CAT, A, liveOf, liveName, buildPlan, sceneIndex, sceneAt, drawFrame, boxes, baseSize, Resources, tf } from "./engine.js";
+import { CAT, A, liveOf, liveName, buildPlan, sceneIndex, sceneAt, drawFrame, boxes, baseSize, Resources, tf, BG_VARY, CHAR_VARY, liveIdsUsed } from "./engine.js";
 import { loadKit, K, canvas as kitCanvas, gal, items, cats, thumb, introThumb, drawHook, drawOutro, sfxPreview, musicPreview, musicStop, sfxLabel, loadFont, kitWait } from "./oldkit.js";
 import { Player, sfxPeaks, musicPeaks, drawWave, prepareAudio } from "./audio.js";
 import { exportVideo, exportSize, QUALITIES } from "./export.js";
@@ -170,13 +170,14 @@ export function openStudio(body, state) {
           const opts = plan.scenes.map((sc, k) => k === 0 ? "" : `<option value="${k}" ${S.trScene === k ? "selected" : ""}>${sc.type === "q" ? (sc.i + 1) + "-savolga" : { intro: "Introga", hook: "Hukka", outro: "Outroga" }[sc.type]} o'tish${L.transAt?.[k] ? " ✓" : ""}</option>`).join("");
           $("#libSub").innerHTML = `<label class="lbl-sm">Qaysi o'tishga qo'llanadi</label><select class="input" id="trScene"><option value="all">Hamma sahnalarga</option>${opts}</select>`;
         }
+        if (tab.id === "bg") $("#libSub").innerHTML = `<label class="lbl-sm">Har savolda fon</label><div class="seg full" id="bgVary">${BG_VARY.map(([v, l]) => `<button data-v="${v}" class="${(L.bgVary || "off") === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
         count = list.length;
         chips(cats(tab.gal).map(c => [c[0], c[1]]));
         const shown = list.filter(it => catFilter(it) && pass(it.label, it.id));
         html = shown.length ? cardsFrom(shown, tab.gal, tab.id === "tr" && S.trScene ? (L.transAt?.[S.trScene] ?? L.trans) : L[tab.key], tab.id === "bg" || tab.id === "tr" ? "two" : "") : "";
       } else if (tab.id === "char") {
         $("#libSub").innerHTML = `<div class="seg full" id="charSeg"><button data-v="live" class="${S.charTab === "live" ? "on" : ""}">Jonli (${CAT.live.length})</button><button data-v="draw" class="${S.charTab === "draw" ? "on" : ""}">Chizma (${items("char").length})</button></div>
-          ${S.charTab === "live" ? `<div class="slot-switch"><span>Bosilganda qo'yiladi:</span><div class="seg full" id="slotSeg"><button data-v="think" class="${S.slot === "think" ? "on" : ""}">Taymer paytida</button><button data-v="win" class="${S.slot === "win" ? "on" : ""}">To'g'ri javobda</button></div></div>` : ""}`;
+          ${S.charTab === "live" ? `<label class="lbl-sm" style="margin-top:8px;display:block">Har savolda personaj</label><div class="seg full" id="charVary">${CHAR_VARY.map(([v, l]) => `<button data-v="${v}" class="${(L.charVary || "off") === v ? "on" : ""}">${l}</button>`).join("")}</div><div class="slot-switch"><span>Bosilganda qo'yiladi:</span><div class="seg full" id="slotSeg"><button data-v="think" class="${S.slot === "think" ? "on" : ""}">Taymer paytida</button><button data-v="win" class="${S.slot === "win" ? "on" : ""}">To'g'ri javobda</button></div></div>` : ""}`;
         if (S.charTab === "live") {
           count = CAT.live.length;
           chips([...Object.entries(ROLE).map(([k, v]) => ["r:" + k, v]), ...Object.entries(ANIMAL).map(([k, v]) => ["p:" + k, v])]);
@@ -387,10 +388,12 @@ export function openStudio(body, state) {
       }
       const plc = tg.closest("[data-place]"); if (plc) { S.sfxPlace = plc.dataset.place; S.cat = "all"; renderLib(); return; }
       const lv = tg.closest("[data-live]");
-      if (lv) { L.charKind = "live"; L[S.slot] = lv.dataset.live; res.clip(lv.dataset.live).extract(); jumpToFirstQuestion(S.slot === "think" ? "timer" : "answer"); state.save(); renderLib(); renderProps(); toast(t("Videoga qo'llandi")); return; }
+      if (lv) { L.charKind = "live"; L[S.slot] = lv.dataset.live; res.clip(lv.dataset.live).extract(); liveIdsUsed(P).forEach(id => res.clip(id).extract().catch(() => {})); jumpToFirstQuestion(S.slot === "think" ? "timer" : "answer"); state.save(); renderLib(); renderProps(); toast(t("Videoga qo'llandi")); return; }
       const pk = tg.closest("[data-pick]"); if (pk && pk.closest("#libBody")) { pick(pk.dataset.pick); return; }
       const cs = tg.closest("#charSeg button"); if (cs) { S.charTab = cs.dataset.v; S.cat = "all"; renderLib(); return; }
       const ss = tg.closest("#slotSeg button"); if (ss) { S.slot = ss.dataset.v; renderLib(); return; }
+      const bv = tg.closest("#bgVary button"); if (bv) { L.bgVary = bv.dataset.v; state.save(); renderLib(); jumpToFirstQuestion("timer"); draw(); toast(bv.dataset.v === "off" ? "Hamma savolda bitta fon" : "Har savolda boshqa fon"); return; }
+      const cv = tg.closest("#charVary button"); if (cv) { L.charVary = cv.dataset.v; liveIdsUsed(P).forEach(id => res.clip(id).extract().catch(() => {})); state.save(); renderLib(); jumpToFirstQuestion("timer"); draw(); toast(cv.dataset.v === "off" ? "Hamma savolda bitta personaj" : "Har savolda boshqa personaj harakati"); return; }
       const sg = tg.closest("[data-seg2] button");
       if (sg) { const name = sg.parentElement.dataset.seg2, v = sg.dataset.v; if (name === "T") { L.T = +v; replan(); } else if (name === "cmtWhere") { L.cmtWhere = v === "pick" ? P.questions.map((_, i) => i) : v; replan(); } else L[name] = v; state.save(); renderProps(); draw(); return; }
       const tog = tg.closest("[data-tog]");
@@ -468,7 +471,7 @@ export function openStudio(body, state) {
     $$("#ratioSeg button").forEach(b => b.classList.toggle("on", b.dataset.v === P.settings.ratio));
     loadFont(L.font).then(() => draw());
     kitWait([L.timer, L.clock]).then(() => draw());
-    if (L.charKind === "live") [L.think, L.win].forEach(id => res.clip(id).extract().catch(() => {}));
+    if (L.charKind === "live") liveIdsUsed(P).forEach(id => res.clip(id).extract().catch(() => {}));
     prepareAudio(P, plan).catch(() => {});
     renderRail(); renderLib(); renderProps(); renderScenes(); fit();
     paintIcons(body);

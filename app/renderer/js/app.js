@@ -215,7 +215,7 @@ async function openProject(id, preloaded) {
   try {
     const p = preloaded || await turon.projects.load(id);
     document.body.classList.add("studio-mode");
-    app.cleanup = (p.kind === "story" ? openStory : p.kind === "monster" ? openMonster : openQuiz)(view, p, { settings: () => app.settings, saveSettings: async patch => { app.settings = await turon.settings.set(patch); }, exit: () => navigate("projects") });
+    app.cleanup = (p.kind === "story" ? openStory : p.kind === "monster" ? openMonster : openQuiz)(view, p, { settings: () => app.settings, saveSettings: async patch => { app.settings = await turon.settings.set(patch); }, exit: () => navigate("home") });
   } catch (e) { toast(errorText(e), true); navigate("projects"); }
 }
 

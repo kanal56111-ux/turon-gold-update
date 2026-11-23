@@ -1,6 +1,6 @@
 // 2-qadam: Savollar — AI (Gemini/OpenAI/Claude), tashqi AI yoki qo'lda. Huk, rasmlar, logo yopish.
 import { $, $$, esc, icon, toast, errorText, copyText, modal } from "../ui.js";
-import { aiButtonsHtml, openAI } from "../extai.js";
+import { aiButtonsHtml, openAI, uzChat } from "../extai.js";
 import { topicOf, langName, textModel, imageModel, models } from "../data.js";
 import { t } from "../i18n.js";
 import { footer, bindFooter, questionsReady } from "./flow.js";
@@ -163,7 +163,7 @@ export function renderQuestions(body, state) {
         <textarea class="input" id="extIn" rows="12" placeholder="AI javobini qo'ying…"></textarea>
         <div class="row"><button class="btn" id="extPaste">${icon("paste")} Buferdan qo'yish</button><button class="btn gold" id="extImport">Savollarga aylantirish</button></div>
         <div class="err-msg" id="extErr"></div></div></div>`;
-    $("#extAis").onclick = e => { const a = e.target.closest("[data-ai]"); if (!a) return; if (a.dataset.ai === "copy") copyText(instructions(P)); else openAI(a.dataset.ai, instructions(P)); };
+    $("#extAis").onclick = e => { const a = e.target.closest("[data-ai]"); if (!a) return; if (a.dataset.ai === "copy") copyText(uzChat(instructions(P))); else openAI(a.dataset.ai, instructions(P)); };
     $("#extPaste").onclick = async () => { try { $("#extIn").value = await navigator.clipboard.readText(); } catch { toast("Buferni o'qib bo'lmadi", true); } };
     $("#extImport").onclick = () => {
       try { applyResult(parseAny($("#extIn").value)); toast(P.questions.length + " ta savol qo'shildi"); setMode("list"); }
@@ -327,7 +327,7 @@ export function renderQuestions(body, state) {
     const rm = tg.closest("[data-rmimg]"); if (rm) { e.stopPropagation(); const q = P.questions[+rm.dataset.rmimg]; q.image = null; q.mask = null; state.save(); rerenderCard(+rm.dataset.rmimg); return; }
     const pst = tg.closest("[data-paste]"); if (pst) { target = +pst.dataset.paste; return pasteInto(target); }
     const bd = tg.closest("[data-badges]"); if (bd) return badgeEditor(+bd.dataset.badges);
-    const st = tg.closest("[data-stock]"); if (st) { target = +st.dataset.stock; markTarget(); return openPanel("pin"); }
+    const st = tg.closest("[data-stock]"); if (st) { target = +st.dataset.stock; markTarget(); return openPanel("img"); }
     const lg = tg.closest("[data-logo]");
     if (lg) {
       const i = +lg.dataset.logo, q = P.questions[i];
@@ -395,10 +395,16 @@ export function renderQuestions(body, state) {
   function markTarget() { $$(".qimg.target").forEach(x => x.classList.remove("target")); pane.querySelector(`[data-img="${target}"]`)?.classList.add("target"); renderPrompts(); }
   function placeFromPanel(url) { const i = nextTarget(); setImage(i, url); toast(`Rasm ${i + 1}-savolga qo'yildi`); target = P.questions.findIndex(q => !q.image); markTarget(); }
   const offFlow = turon.flow.onImage(({ url }) => placeFromPanel(url));
-  const offUrl = turon.flow.onImageUrl(async ({ url }) => { try { const r = await turon.media.fromUrl(P.id, url); placeFromPanel(r.url); } catch (er) { toast(errorText(er), true); } });
+  const offUrl = turon.flow.onImageUrl(async ({ url, fallback }) => {
+    try { const r = await turon.media.fromUrl(P.id, url); placeFromPanel(r.url); }
+    catch (er) { if (!fallback) return toast(errorText(er), true); try { const r = await turon.media.fromUrl(P.id, fallback); placeFromPanel(r.url); } catch (er2) { toast(errorText(er2), true); } }
+  });
   const panelOpen = () => !!document.querySelector(".webpanel");
   function closePanel() { document.querySelector(".webpanel")?.remove(); body.classList.remove("with-panel"); }
-  function pinUrl() { const i = target >= 0 ? target : nextTarget(), q = P.questions[i]; const kw = (q?.search || q?.o?.[q.a] || q?.q || "").trim().split(/\s+/).slice(0, 3).join(" "); return "https://www.pinterest.com/search/pins/?q=" + encodeURIComponent(kw + (P.settings.ratio === "9:16" ? " vertical" : " 16:9")); }
+  function searchKw() { const i = target >= 0 ? target : nextTarget(), q = P.questions[i]; return (q?.search || q?.o?.[q.a] || q?.q || "").trim().split(/\s+/).slice(0, 3).join(" "); }
+  function pinUrl() { return "https://www.pinterest.com/search/pins/?q=" + encodeURIComponent(searchKw() + (P.settings.ratio === "9:16" ? " vertical" : " 16:9")); }
+  // Bing rasm qidiruvi — ro'yxatdan o'tish so'ramaydi; katta o'lchamli, video nisbatiga mos rasmlar
+  function imgUrl() { return "https://www.bing.com/images/search?q=" + encodeURIComponent(searchKw()) + "&qft=" + encodeURIComponent((P.settings.ratio === "9:16" ? "+filterui:aspect-tall" : "+filterui:aspect-wide") + "+filterui:imagesize-large") + "&form=IRFLTR"; }
   function renderPrompts() {
     const box = document.querySelector(".wp-prompts"); if (!box) return;
     box.innerHTML = P.questions.map((q, i) => `<div class="wp-q${i === target ? " on" : ""}${q.image ? " done" : ""}" data-wq="${i}"><b>${i + 1}</b><span>${esc(q.imagePrompt || q.q)}</span>
@@ -409,11 +415,11 @@ export function renderQuestions(body, state) {
     if (target < 0) { target = nextTarget(); markTarget(); }
     closePanel();
     const el = document.createElement("aside"); el.className = "webpanel";
-    el.innerHTML = `<div class="wp-head"><div class="seg sm"><button data-wk="flow" class="${kind === "flow" ? "on" : ""}">${icon("sparkle")} Google Flow</button><button data-wk="pin" class="${kind === "pin" ? "on" : ""}">${icon("search")} Pinterest</button></div>
-      <span class="wp-hint">${kind === "flow" ? "Promptni nusxalang → Flow'da yarating → yuklab oling: rasm belgilangan savolga o'zi tushadi" : "Rasm ustida o'ng tugma → \"Turon Gold: savolga qo'yish\""}</span>
+    el.innerHTML = `<div class="wp-head"><div class="seg sm"><button data-wk="flow" class="${kind === "flow" ? "on" : ""}">${icon("sparkle")} Google Flow</button><button data-wk="img" class="${kind === "img" ? "on" : ""}">${icon("search")} Rasm qidirish</button><button data-wk="pin" class="${kind === "pin" ? "on" : ""}">${icon("search")} Pinterest</button></div>
+      <span class="wp-hint">${kind === "flow" ? "Promptni nusxalang → Flow'da yarating → yuklab oling: rasm belgilangan savolga o'zi tushadi" : kind === "img" ? "Ro'yxatdan o'tish shart emas: rasm ustida o'ng tugma → \"Turon Gold: savolga qo'yish\" (katta rasm o'zi olinadi)" : "Rasm ustida o'ng tugma → \"Turon Gold: savolga qo'yish\""}</span>
       <button class="icon-btn" data-wclose title="Yopish">${icon("x")}</button></div>
       <div class="wp-body">${kind === "flow" ? `<div class="wp-side"><div class="row"><b>Promptlar</b><span class="grow"></span><button class="btn xs" data-wall>${icon("copy")} Hammasi</button></div><div class="wp-prompts"></div></div>` : ""}
-      <webview src="${kind === "flow" ? "https://labs.google/fx/tools/flow" : pinUrl()}" partition="persist:${kind === "flow" ? "flow" : "web"}"></webview></div>`;
+      <webview src="${kind === "flow" ? "https://labs.google/fx/tools/flow" : kind === "img" ? imgUrl() : pinUrl()}" partition="persist:${kind === "flow" ? "flow" : "web"}"></webview></div>`;
     body.appendChild(el); body.classList.add("with-panel");
     renderPrompts();
     el.onclick = e => {

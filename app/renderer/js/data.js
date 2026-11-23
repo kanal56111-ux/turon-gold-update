@@ -72,7 +72,7 @@ export const PROVIDERS = [
   ["gemini", "Google Gemini", "Savollar, ovoz, rasm, logo topish", "https://aistudio.google.com/apikey"],
   ["openai", "OpenAI (ChatGPT)", "Savollar va rasm yaratish", "https://platform.openai.com/api-keys"],
   ["anthropic", "Anthropic Claude", "Savollar yozish", "https://console.anthropic.com/settings/keys"],
-  ["elevenlabs", "ElevenLabs", "Ovoz (keyingi bosqichda)", "https://elevenlabs.io/app/settings/api-keys"],
+  ["elevenlabs", "ElevenLabs", "Diktor ovozi (o'zbekcha ham)", "https://elevenlabs.io/app/settings/api-keys"],
   ["pixabay", "Pixabay", "Bepul stok rasmlar", "https://pixabay.com/api/docs/"],
   ["pexels", "Pexels", "Bepul stok rasmlar", "https://www.pexels.com/api/"]
 ];

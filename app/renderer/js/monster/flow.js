@@ -77,7 +77,7 @@ export function openMonster(view, P, ctx) {
   };
   const loadImgs = () => Promise.all(P.items.map(x => x.image ? new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = x.image; }) : null)).then(a => { imgs = a; });
   const save = debounce(async () => { const my = ++saving; renderSteps(); try { await turon.projects.save(P); } catch (e) { toast(errorText(e), true); } }, 500);
-  view.innerHTML = `<div class="qflow"><header class="qtop"><div class="qtop-left"><button class="btn sm ghost" id="mBack">${icon("chevL")} ${t("Loyihalar")}</button>
+  view.innerHTML = `<div class="qflow"><header class="qtop"><div class="qtop-left"><button class="btn sm ghost" id="mBack" title="Bosh sahifaga qaytish">${icon("chevL")} ${t("Bosh sahifa")}</button>
     <div class="crumb"><span class="crumb-topic">Monster Size</span><input class="crumb-name" id="mName" value="${esc(P.name)}"></div></div><nav class="steps" id="mSteps"></nav><div class="qtop-right"></div></header><div class="qbody" id="mBody"></div></div>`;
   $("#mBack").onclick = async () => { await turon.projects.save(P); ctx.exit(); };
   $("#mName").oninput = e => { P.name = e.target.value || "Monster Size"; save(); };

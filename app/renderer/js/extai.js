@@ -6,7 +6,17 @@ import { t } from "./i18n.js";
 
 export const AIS = [["chatgpt", "ChatGPT", "https://chatgpt.com/", q => "https://chatgpt.com/?q=" + q], ["claude", "Claude", "https://claude.ai/new", q => "https://claude.ai/new?q=" + q], ["gemini", "Gemini", "https://gemini.google.com/app", null]];
 
+// Tashqi AI (ChatGPT, Gemini, Claude…) foydalanuvchi bilan o'zbek tilida gaplashsin. Natija (JSON, ro'yxat,
+// ssenariy, rasm promptlari, video matnlari) esa so'ralgan til va formatda qoladi — dastur uni o'qiy olishi uchun.
+const UZ_HEAD = "MULOQOT TILI: men bilan faqat o'zbek tilida (lotin yozuvida) gaplash — salomlashsang, savol bersang, tushuntirsang yoki izoh yozsang, hammasini o'zbekcha yoz. " +
+  "Lekin quyidagi topshiriqda so'ralgan natijani (JSON, ro'yxat, ssenariy, rasm promptlari, video matnlari) aynan topshiriqda ko'rsatilgan tilda va formatda ber: ularni tarjima qilma, formatini buzma.\n\n---\n\n";
+export function uzChat(text) {
+  const s = String(text || "");
+  if (!s.trim() || s.startsWith("MULOQOT TILI:") || /^SYSTEM PROMPT/.test(s) || /faqat o'zbek tilida/i.test(s.slice(0, 600))) return s;
+  return UZ_HEAD + s;
+}
 export function openAI(id, text) {
+  text = uzChat(text);
   copyText(text);
   const ai = AIS.find(x => x[0] === id); if (!ai) return;
   const q = encodeURIComponent(text), url = ai[3] && q.length < 14000 ? ai[3](q) : ai[2];
@@ -25,7 +35,7 @@ export async function externalAI({ title = "Tashqi AI orqali", intro = "", block
         cc.addEventListener("click", ev => {
           const p = ev.target.closest("#xaPart button"); if (p) { part = +p.dataset.p; cc.querySelectorAll("#xaPart button").forEach(b => b.classList.toggle("on", b === p)); return; }
           const a = ev.target.closest("[data-ai]"); if (!a) return;
-          if (a.dataset.ai === "copy") copyText(blocks[part].text); else openAI(a.dataset.ai, blocks[part].text);
+          if (a.dataset.ai === "copy") copyText(uzChat(blocks[part].text)); else openAI(a.dataset.ai, blocks[part].text);
         });
         const ta = cc.querySelector("#xaIn");
         ta.addEventListener("paste", () => setTimeout(() => {

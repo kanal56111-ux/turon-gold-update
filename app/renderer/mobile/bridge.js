@@ -109,6 +109,20 @@ async function withKeys(provider, call) {
   throw new Error(last || "Javob kelmadi.");
 }
 
+/* ---------------- ElevenLabs ---------------- */
+const EL_MODELS = ["eleven_v4", "eleven_v3"];
+const EL_LANG = { uz: "uz", "uz-Cyrl": "uz", kaa: "uz", ru: "ru", en: "en", kk: "kk", ky: "ky", tg: "tg", tk: "tk", de: "de", fr: "fr", pt: "pt", es: "es", tr: "tr", az: "az" };
+// Brauzer so'rovi CORS sabab o'tmasa — Capacitor'ning ichki HTTP'si orqali (audio base64 bo'lib keladi)
+async function elFetch(url, opts = {}) {
+  try { return await fetch(url, opts); }
+  catch (er) {
+    const H = Cap?.Plugins?.CapacitorHttp; if (!H) throw er;
+    const r = await H.request({ url, method: opts.method || "GET", headers: opts.headers || {}, data: opts.body ? JSON.parse(opts.body) : undefined, responseType: "arraybuffer" });
+    const d = r.data, bytes = typeof d === "string" ? unb64(d) : new TextEncoder().encode(JSON.stringify(d));
+    return new Response(bytes, { status: r.status });
+  }
+}
+
 /* ---------------- Gemini ---------------- */
 const GEMINI_FALLBACK = {
   text: ["gemini-3.8-flash", "gemini-flash-latest", "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"],
@@ -242,6 +256,27 @@ window.turon = {
       const pcm = normalize(best.pcm);
       const url = await saveMedia(projectId, safeName(name || "ovoz") + ".wav", wavBytes(pcm, best.rate));
       return { url, duration: pcm.length / best.rate, whisper: best.lv.rms < .045 };
+    },
+    elevenVoices: async () => {
+      const r = await withKeys("elevenlabs", key => elFetch("https://api.elevenlabs.io/v1/voices", { headers: { "xi-api-key": key } }));
+      const j = JSON.parse(new TextDecoder().decode(new Uint8Array(await r.arrayBuffer())) || "{}");
+      return (j.voices || []).map(v => ({ id: v.voice_id, name: v.name, info: [v.labels?.gender, v.labels?.age, v.labels?.accent, v.category].filter(Boolean).join(" · "), preview: v.preview_url || "" }));
+    },
+    elevenTts: async ({ voiceId, text, lang, model, projectId, name }) => {
+      if (!voiceId) throw new Error("ElevenLabs ovozini tanlang.");
+      const models = [...new Set([model, ...EL_MODELS].filter(Boolean))], lc = EL_LANG[lang];
+      let last;
+      for (const m of models) for (const withLang of lc ? [true, false] : [false]) {
+        try {
+          const r = await withKeys("elevenlabs", key => elFetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {
+            method: "POST", headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
+            body: JSON.stringify({ text, model_id: m, ...(withLang ? { language_code: lc } : {}) }) }));
+          const bytes = new Uint8Array(await r.arrayBuffer());
+          if (bytes.length < 200) throw new Error("ElevenLabs bo'sh audio qaytardi.");
+          return { url: await saveMedia(projectId, safeName(name || "ovoz") + ".mp3", bytes), model: m };
+        } catch (er) { last = er; if (!/\((400|404|422)\)/.test(er.message || "")) throw er; }
+      }
+      throw last;
     },
     image: async ({ provider, model, prompt, ratio, projectId, name }) => {
       let data, ext = "png";

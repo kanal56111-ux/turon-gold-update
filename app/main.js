@@ -292,11 +292,42 @@ ipcMain.handle("ai:describe", async (e, { model, url, style }) => {
 
 /* ---------------- audio kesish: FlowCraft (Vosk + Align) ---------------- */
 const speech = require("./speech");
+// FlowCraft nutq moduli (Vosk) bo'lmasa — Gemini audioni tinglab har qator qayerdan boshlanishini topadi (telefondagi usul)
+const gTextModel = async () => (await readJson(settingsFile(), {}))?.models?.text || GEMINI_FALLBACK.text[0];
+async function geminiAlign(file, lines) {
+  const { mp3, total } = await speech.forGemini(FFMPEG, file);
+  const res = await gemini(await gTextModel(), { contents: [{ parts: [{ inlineData: { mimeType: "audio/mp3", data: mp3.toString("base64") } },
+    { text: `This narration audio (${total.toFixed(1)} s) reads the following ${lines.length} numbered script lines in order. For each line give the time in seconds when it starts being spoken. Return JSON {"starts":[number, ...]} with exactly ${lines.length} increasing numbers, the first one close to the start of speech.\n\n` + lines.map((l, i) => `${i + 1}. ${String(l).replace(/\s+/g, " ").trim()}`).join("\n") }] }],
+    generationConfig: { responseMimeType: "application/json", temperature: 0 } });
+  const txt = (res?.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
+  let starts = (JSON.parse(txt.match(/\{[\s\S]*\}/)?.[0] || "{}").starts || []).map(Number).filter(x => isFinite(x));
+  if (starts.length !== lines.length) return { unavailable: "Gemini qatorlar vaqtini topa olmadi" };
+  starts = starts.map(s => Math.max(0, Math.min(total - .2, s)));
+  for (let i = 1; i < starts.length; i++) if (starts[i] <= starts[i - 1]) starts[i] = Math.min(total - .1, starts[i - 1] + .2);
+  starts[0] = Math.min(starts[0], .3);
+  return { starts, sure: starts.map(() => .7), total };
+}
+async function geminiWords(file) {
+  const { mp3, total } = await speech.forGemini(FFMPEG, file);
+  const res = await gemini(await gTextModel(), { contents: [{ parts: [{ inlineData: { mimeType: "audio/mp3", data: mp3.toString("base64") } },
+    { text: `Transcribe this narration (${total.toFixed(1)} s) word by word in its original language with timestamps. Return JSON {"words":[{"w":"word","s":start_seconds,"e":end_seconds}, ...]}.` }] }],
+    generationConfig: { responseMimeType: "application/json", temperature: 0 } });
+  const txt = (res?.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
+  const words = (JSON.parse(txt.match(/\{[\s\S]*\}/)?.[0] || "{}").words || []).filter(x => x && x.w).map(x => ({ w: String(x.w), s: +x.s || 0, e: +x.e || +x.s || 0 }));
+  return words.length ? { words, total } : { unavailable: "Audioda nutq topilmadi" };
+}
 ipcMain.handle("speech:align", async (e, { url, lines, lang }) => {
   const file = fromDataUrl(url); if (!file) throw new Error("Audio topilmadi.");
-  return speech.align(app, FFMPEG, file, lines, lang);
+  const r = await speech.align(app, FFMPEG, file, lines, lang);
+  if (!r?.unavailable) return r;
+  try { return await geminiAlign(file, lines); } catch (er) { return { unavailable: r.unavailable + "; Gemini: " + (er.message || er) }; }
 });
-ipcMain.handle("speech:words", async (e, { url, lang }) => { const file = fromDataUrl(url); if (!file) throw new Error("Audio topilmadi."); return speech.words(app, FFMPEG, file, lang); });
+ipcMain.handle("speech:words", async (e, { url, lang }) => {
+  const file = fromDataUrl(url); if (!file) throw new Error("Audio topilmadi.");
+  const r = await speech.words(app, FFMPEG, file, lang);
+  if (!r?.unavailable) return r;
+  try { return await geminiWords(file); } catch (er) { return { unavailable: r.unavailable + "; Gemini: " + (er.message || er) }; }
+});
 // Gemini ovozni tinglab, aniq matn (tinish belgilari bilan) yozadi — kalit bo'lmasa xato qaytadi
 ipcMain.handle("speech:geminiText", async (e, { url, lang, model }) => {
   const file = fromDataUrl(url); if (!file) throw new Error("Audio topilmadi.");
@@ -379,6 +410,11 @@ ipcMain.handle("stock:search", async (e, { provider, query, ratio, page = 1 }) =
 
 /* ---------------- havoladan rasm olish (Pinterest va h.k.) ---------------- */
 ipcMain.handle("media:fromUrl", async (e, projectId, url) => {
+  const d = /^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=]+)$/i.exec(url || "");
+  if (d) {   // qidiruv sahifasidagi ba'zi rasmlar sahifaning o'zida (base64) bo'ladi
+    const buf = Buffer.from(d[2], "base64"); if (buf.length > 30 * 1024 * 1024) throw new Error("Rasm juda katta.");
+    const dest = await mediaPath(projectId, "rasm." + (/jpe?g/i.test(d[1]) ? "jpg" : d[1].toLowerCase())); await fsp.writeFile(dest, buf); return { url: dataUrl(dest) };
+  }
   if (!/^https?:\/\//i.test(url || "")) throw new Error("Havola noto'g'ri.");
   const r = await net.fetch(url, { headers: { "User-Agent": "Mozilla/5.0 TuronGold" } }).catch(() => null);
   if (!r || !r.ok) throw new Error("Rasmni yuklab bo'lmadi.");
@@ -415,7 +451,7 @@ ipcMain.handle("media:folder", async (e, projectId, kind) => {
 // Sahifalar interfeys ichidagi <webview> da ochiladi. Foydalanuvchi o'zi rasm yaratadi/tanlaydi;
 // yuklab olingan yoki "Savolga qo'yish" bosilgan rasm loyihaga tushadi va tanlangan savolga qo'yiladi.
 let webTarget = null;
-const WEB_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(labs\.google|flow\.google\.com|google\.com|gstatic\.com|googleusercontent\.com|pinterest\.[a-z.]+|pinimg\.com)(\/|$)/i;
+const WEB_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(labs\.google|flow\.google\.com|google\.com|gstatic\.com|googleusercontent\.com|pinterest\.[a-z.]+|pinimg\.com|bing\.com|bing\.net)(\/|$)/i;
 ipcMain.handle("web:target", (e, projectId) => { webTarget = { wc: e.sender, projectId }; return true; });
 ipcMain.handle("flow:open", (e, projectId) => { webTarget = { wc: e.sender, projectId }; return true; });
 function sendImage(file, name) { if (webTarget && !webTarget.wc.isDestroyed()) webTarget.wc.send("flow:image", { url: dataUrl(file), name }); }
@@ -448,8 +484,11 @@ app.on("web-contents-created", (e, contents) => {
     return { action: "deny" };
   });
   contents.on("context-menu", (ev, p) => {
-    if (p.mediaType !== "image" || !/^https?:/.test(p.srcURL || "")) return;
-    Menu.buildFromTemplate([{ label: "Turon Gold: savolga qo'yish", click: () => { if (webTarget && !webTarget.wc.isDestroyed()) webTarget.wc.send("flow:imageUrl", { url: p.srcURL }); } },
+    if (p.mediaType !== "image" || !/^(https?:|data:image\/)/.test(p.srcURL || "")) return;
+    // Bing rasm qidiruvi: kichik rasm havolasida asl katta rasm manzili bor (mediaurl=…) — avval o'shani olamiz, bo'lmasa kichigini
+    let orig = ""; try { const m = new URL(p.linkURL || "", "https://www.bing.com").searchParams.get("mediaurl"); if (/^https?:\/\//i.test(m || "")) orig = m; } catch {}
+    const send = { url: orig || p.srcURL, fallback: orig ? p.srcURL : "" };
+    Menu.buildFromTemplate([{ label: "Turon Gold: savolga qo'yish", click: () => { if (webTarget && !webTarget.wc.isDestroyed()) webTarget.wc.send("flow:imageUrl", send); } },
       { label: "Rasmni nusxalash", click: () => contents.copyImageAt(p.x, p.y) }]).popup();
   });
 });
@@ -483,6 +522,33 @@ ipcMain.handle("ai:tts", async (e, { model, text, voice, style, projectId, name 
   const file = await mediaPath(projectId, safeName(name || "ovoz") + ".wav");
   await fsp.writeFile(file, wav(pcm, rate));
   return { url: dataUrl(file), duration: pcm.length / 2 / rate, whisper: best.lv.rms < .045 };
+});
+
+// ElevenLabs diktor ovozi (o'zbek tilini ham o'qiydi): avval eleven_v4 (90+ til), bo'lmasa eleven_v3 (70+ til, o'zbekcha bor)
+const EL_MODELS = ["eleven_v4", "eleven_v3"];
+const EL_LANG = { uz: "uz", "uz-Cyrl": "uz", kaa: "uz", ru: "ru", en: "en", kk: "kk", ky: "ky", tg: "tg", tk: "tk", de: "de", fr: "fr", pt: "pt", es: "es", tr: "tr", az: "az" };
+ipcMain.handle("ai:elevenVoices", async () => {
+  const r = await withKeys("elevenlabs", key => net.fetch("https://api.elevenlabs.io/v1/voices", { headers: { "xi-api-key": key } }));
+  const j = await r.json();
+  return (j.voices || []).map(v => ({ id: v.voice_id, name: v.name, info: [v.labels?.gender, v.labels?.age, v.labels?.accent, v.category].filter(Boolean).join(" · "), preview: v.preview_url || "" }));
+});
+ipcMain.handle("ai:elevenTts", async (e, { voiceId, text, lang, model, projectId, name }) => {
+  if (!voiceId) throw new Error("ElevenLabs ovozini tanlang.");
+  const models = [...new Set([model, ...EL_MODELS].filter(Boolean))], lc = EL_LANG[lang];
+  let last;
+  for (const m of models) for (const withLang of lc ? [true, false] : [false]) {
+    try {
+      const r = await withKeys("elevenlabs", key => net.fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {
+        method: "POST", headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
+        body: JSON.stringify({ text, model_id: m, ...(withLang ? { language_code: lc } : {}) }) }));
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length < 200) throw new Error("ElevenLabs bo'sh audio qaytardi.");
+      const file = await mediaPath(projectId, safeName(name || "ovoz") + ".mp3");
+      await fsp.writeFile(file, buf);
+      return { url: dataUrl(file), model: m };
+    } catch (er) { last = er; if (!/\((400|404|422)\)/.test(er.message || "")) throw er; }   // model/til mos kelmasa — keyingisini sinaymiz
+  }
+  throw last;
 });
 
 /* ---------------- loyihalar ---------------- */

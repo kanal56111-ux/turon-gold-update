@@ -70,7 +70,7 @@ export function openStory(view, P, ctx) {
   let cleanupStep = null, saving = 0;
   const save = debounce(async () => { const my = ++saving; status(t("Saqlanmoqda…"), true); renderSteps(); try { await turon.projects.save(P); if (my === saving) status(t("Saqlandi")); } catch (e) { toast(errorText(e), true); } }, 500);
   view.innerHTML = `<div class="qflow"><header class="qtop">
-      <div class="qtop-left"><button class="btn sm ghost" id="sBack">${icon("chevL")} ${t("Loyihalar")}</button>
+      <div class="qtop-left"><button class="btn sm ghost" id="sBack" title="Bosh sahifaga qaytish">${icon("chevL")} ${t("Bosh sahifa")}</button>
         <div class="crumb"><span class="crumb-topic">${esc(P.ready ? "Tayyor loyiha" : P.template === "custom" ? "Mening shablonim · " + (P.customName || "") : ({ uzbek: "O'zbek · ", anim: "Animatsiya · " }[P.template] || "Stickman · ") + (topicOf(P.template, P.topic)?.name || ""))}</span><input class="crumb-name" id="sName" value="${esc(P.name)}"></div></div>
       <nav class="steps" id="sSteps"></nav><div class="qtop-right" id="qTopRight"><span class="saved" id="sSaved">${icon("check")} ${t("Saqlandi")}</span></div></header>
     <div class="qbody" id="sBody"></div></div>`;

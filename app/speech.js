@@ -82,6 +82,17 @@ async function smallMp3(ffmpeg, file) {
   return buf;
 }
 
+// Gemini uchun: kichik mp3 + aniq davomiylik (16 kHz mono WAV hajmidan)
+async function forGemini(ffmpeg, file) {
+  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), "turon-g-")), w = path.join(tmp, "a.wav"), m = path.join(tmp, "a.mp3");
+  try {
+    await run(ffmpeg, ["-v", "error", "-y", "-i", file, "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", w]);
+    await run(ffmpeg, ["-v", "error", "-y", "-i", w, "-b:a", "32k", m]);
+    const total = Math.max(0, ((await fsp.stat(w)).size - 44) / 32000);
+    return { mp3: await fsp.readFile(m), total };
+  } finally { fsp.rm(tmp, { recursive: true, force: true }).catch(() => {}); }
+}
+
 // Til modelini yuklab olish (alphacephei.com — Vosk rasmiy modellari), foydalanuvchi tugmani bosganda
 async function getModel(app, lang, onProgress) {
   const name = modelName(lang); if (!name) throw new Error("Bu til uchun model yo'q");
@@ -101,4 +112,4 @@ async function getModel(app, lang, onProgress) {
   return true;
 }
 
-module.exports = { align, words, smallMp3, getModel, modelName };
+module.exports = { align, words, smallMp3, forGemini, getModel, modelName };

@@ -3,13 +3,50 @@
 // eski Turon Gold dvigatelining asl funksiyalari (oldkit.js orqali). Preview va MP4 eksport bitta funksiyadan foydalanadi.
 import { topicOf, cover } from "../data.js";
 import { isDetective } from "./detective.js";
-import { K, canvas as kitCanvas, drawIntro, drawHook, drawOutro, FONT_STACK, loadFont, kitWait, timerRatio } from "./oldkit.js";
+import { K, canvas as kitCanvas, drawIntro, drawHook, drawOutro, FONT_STACK, loadFont, kitWait, timerRatio, items as kitItems } from "./oldkit.js";
 
 export const CAT = window.TG_CATALOG;
 export const A = "app://turon/assets/quiz/";
 export const INTRO_LEN = 4.5, HOOK_LEN = 3.2, OUTRO_LEN = 5.5, ANS_MIN = 2.6, READ_MIN = 1.4, WIPE = 0.5;
 export const liveOf = id => CAT.live.find(x => x.id === id);
 export const liveName = it => it ? it.lab.split(" — ").pop() : "";
+
+/* ---------------- har savolda boshqa fon va personaj ----------------
+   L.bgVary:   "off" — hamma savolda bitta fon; "family" — tanlangan fon to'plamidan har savolga boshqa rang/variant;
+               "all" — hamma fonlar orasidan har savolga boshqasi.
+   L.charVary: "off" — bitta harakat; "moves" — o'sha personaj, har savolda boshqa harakat;
+               "persona" — har savolda boshqa personaj (panda, tulki, sher…).
+   1-savol doim siz tanlagan fon/personaj bilan boshlanadi. */
+export const BG_VARY = [["off", "Hammasida bitta"], ["family", "Shu to'plamdan har xil"], ["all", "Har xil fonlar"]];
+export const CHAR_VARY = [["off", "Hammasida bitta"], ["moves", "Har savolda boshqa harakat"], ["persona", "Har savolda boshqa personaj"]];
+const rot = (list, cur, i) => { if (!list.length) return cur; const s = Math.max(0, list.indexOf(cur)); return list[(s + i) % list.length]; };
+export function bgFor(L, i) {
+  const mode = L.bgVary || "off"; if (mode === "off" || !i) return L.bg;
+  let list = []; try { list = kitItems("bg"); } catch {}
+  if (!list.length) return L.bg;
+  const cur = list.find(x => x.id === L.bg);
+  if (mode === "family") list = list.filter(x => x.cat === cur?.cat);
+  else list = list.map((x, k) => [x, (k * 7919) % 104729]).sort((a, b) => a[1] - b[1]).map(x => x[0]);   // aralash, lekin har safar bir xil tartib
+  return rot(list.map(x => x.id), L.bg, i);
+}
+const PERSONAS = () => [...new Set(CAT.live.map(x => x.p))].filter(p => CAT.live.some(x => x.p === p && x.r === "think") && CAT.live.some(x => x.p === p && x.r === "win"));
+export function charFor(L, i) {
+  const mode = L.charVary || "off";
+  if (mode === "off" || !i) return { think: L.think, win: L.win };
+  const of = (p, r) => CAT.live.filter(x => x.p === p && x.r === r).map(x => x.id);
+  if (mode === "moves") { const p = liveOf(L.think)?.p; return { think: rot(of(p, "think"), L.think, i), win: rot(of(liveOf(L.win)?.p || p, "win"), L.win, i) }; }
+  const ps = PERSONAS(), p0 = liveOf(L.think)?.p, p = rot(ps, p0, i);
+  if (p === p0) return { think: L.think, win: L.win };
+  const th = of(p, "think"), wi = of(p, "win");
+  return { think: th[i % th.length], win: wi[i % wi.length] };
+}
+// Video uchun kerak bo'ladigan barcha jonli personaj kliplari
+export function liveIdsUsed(P) {
+  const L = P.look; if (L.charKind !== "live") return [];
+  const n = Math.max(1, P.questions?.length || 1), s = new Set();
+  for (let i = 0; i < n; i++) { const c = charFor(L, i); s.add(c.think); s.add(c.win); }
+  return [...s].filter(Boolean);
+}
 
 export function defaultLook() {
   return {
@@ -99,7 +136,7 @@ export class Resources {
     await Promise.all([topicCover(P), ...P.questions.map(q => q.image)].map(u => this.waitImg(u)));
     if (P.look.font) await loadFont(P.look.font);
     await kitWait([P.look.timer, P.look.clock]);
-    if (P.look.charKind === "live") { onStep?.("Personajlar tayyorlanmoqda…"); await Promise.all([P.look.think, P.look.win].map(id => this.clip(id).extract())); }
+    if (P.look.charKind === "live") { onStep?.("Personajlar tayyorlanmoqda…"); await Promise.all(liveIdsUsed(P).map(id => this.clip(id).extract())); }
   }
 }
 const topicCover = P => { const t = topicOf(P.template, P.topic); return t ? cover(t.cover) : null; };
@@ -211,7 +248,7 @@ function drawDetective(sc, l, t, P, plan, res) {
   const q = sc.q, reveal = t >= sc.js, v = P.settings.ratio === "9:16";
   const rem = t < sc.ts ? 1 : Math.max(0, 1 - (t - sc.ts) / L.T);
   const fam = FONT_STACK(L.font || "Luckiest Guy");
-  ow.background(t, L.bg);
+  ow.background(t, bgFor(L, sc.i));
   g.save(); g.scale(k, k);
   const I = B.image, im = res.img(q.image);
   g.save(); rr(g, I.x, I.y, I.w, I.h, 22); g.clip();
@@ -278,7 +315,7 @@ function drawQuestion(sc, l, t, P, plan, res) {
   const q = sc.q, reveal = t >= sc.js, v = P.settings.ratio === "9:16";
   const rem = t < sc.ts ? 1 : Math.max(0, 1 - (t - sc.ts) / L.T);
   const fam = FONT_STACK(L.font || "Luckiest Guy");
-  ow.background(t, L.bg);
+  ow.background(t, bgFor(L, sc.i));
   g.save(); g.scale(k, k);
   // rasm: butun ko'rinadi (kesilmaydi), atrofi xiralashtirilgan fon
   const I = B.image, im = res.img(q.image) || res.img(topicCover(P));
@@ -370,8 +407,10 @@ function drawQuestion(sc, l, t, P, plan, res) {
     const C = B.char;
     g.save(); xf(g, P, "char", C, k);
     if (L.charKind === "live") {
-      const id = reveal ? L.win : L.think, im2 = res.clip(id).image(t - (reveal ? sc.js : sc.s));
-      if (im2) { g.save(); if (L.flip) { g.translate((C.x + C.w) * k, C.y * k); g.scale(-1, 1); g.drawImage(im2, 0, 0, C.w * k, C.h * k); } else g.drawImage(im2, C.x * k, C.y * k, C.w * k, C.h * k); g.restore(); }
+      const cf = charFor(L, sc.i), id = reveal ? cf.win : cf.think, im2 = res.clip(id).image(t - (reveal ? sc.js : sc.s));
+      // har bir klip o'z eni-bo'yi nisbatida chiziladi (balandlik va joy o'zgarmaydi)
+      const li = liveOf(id), cw = li ? C.h * li.w / li.h : C.w, cx = L.charPos === "right" ? C.x + C.w - cw : L.charPos === "center" ? C.x + (C.w - cw) / 2 : C.x;
+      if (im2) { g.save(); if (L.flip) { g.translate((cx + cw) * k, C.y * k); g.scale(-1, 1); g.drawImage(im2, 0, 0, cw * k, C.h * k); } else g.drawImage(im2, cx * k, C.y * k, cw * k, C.h * k); g.restore(); }
     } else if (L.drawChar && L.drawChar !== "none") {
       ow.S.live = false; ow.S.charType = L.drawChar; ow.LROLE = reveal ? "win" : "think";
       g.save(); if (L.flip) { g.translate((C.x * 2 + C.w) * k, 0); g.scale(-1, 1); }
