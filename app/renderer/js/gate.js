@@ -24,7 +24,9 @@ const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 export async function verify(key, id) {
   if (!LICENSE.pub) return false;
   try {
-    let raw = String(key).trim().replace(/\s+/g, "").replace(new RegExp("^" + LICENSE.prefix.replace("-", "-?"), "i"), "").replace(/-/g, "+").replace(/_/g, "/");
+    // butun xabar qo'yilgan bo'lsa ham ("Turon Gold kalitingiz: TGK-…") — ichidan kalitning o'zini olamiz
+    const m = /TGK-?([A-Za-z0-9_-]{86})(?![A-Za-z0-9_-])/i.exec(String(key));   // imzo = 64 bayt = aniq 86 belgi
+    let raw = (m ? m[0] : String(key).trim()).replace(/\s+/g, "").replace(new RegExp("^" + LICENSE.prefix.replace("-", "-?"), "i"), "").replace(/-/g, "+").replace(/_/g, "/");
     while (raw.length % 4) raw += "=";
     const sig = b64(raw); if (sig.length !== 64) return false;
     const pub = await crypto.subtle.importKey("spki", b64(LICENSE.pub), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
