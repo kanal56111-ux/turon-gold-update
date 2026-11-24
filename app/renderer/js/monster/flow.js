@@ -9,6 +9,7 @@ import { exportVideo, QUALITIES } from "../quiz/export.js";
 import { generateImages } from "../genimages.js";
 import { externalAI } from "../extai.js";
 import { openFlowDialog, renderFlowRunLine } from "../flow-dialog.js";
+import { keyCached } from "./key.js";
 import { runFree } from "../freeimg.js";
 let freeRun = null;   // bepul rasm navbati (qayta bosilsa to'xtaydi)
 
@@ -77,7 +78,8 @@ export function openMonster(view, P, ctx) {
     bgIm = P.look.bgImg ? await new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = P.look.bgImg; }) : null;
     musBlob = P.look.ownMusic ? await fetch(P.look.ownMusic).then(r => r.ok ? r.blob() : null).catch(() => null) : null;
   };
-  const loadImgs = () => Promise.all(P.items.map(x => x.image ? new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = x.image; }) : null)).then(a => { imgs = a; });
+  // Rasm dvigatelga berilishidan oldin: fon olib tashlanadi va qirqiladi (shakl tepasi = haqiqiy bo'yi). Aks holda butun rasm qora to'rtburchak bo'lib chiqadi.
+  const loadImgs = () => Promise.all(P.items.map(x => x.image ? new Promise(ok => { const im = new Image(); im.onload = () => ok(keyCached(x.image, im) || im); im.onerror = () => ok(null); im.src = x.image; }) : null)).then(a => { imgs = a; });
   const save = debounce(async () => { const my = ++saving; renderSteps(); try { await turon.projects.save(P); } catch (e) { toast(errorText(e), true); } }, 500);
   view.innerHTML = `<div class="qflow"><header class="qtop"><div class="qtop-left"><button class="btn sm ghost" id="mBack" title="Bosh sahifaga qaytish">${icon("chevL")} ${t("Bosh sahifa")}</button>
     <div class="crumb"><span class="crumb-topic">Monster Size</span><input class="crumb-name" id="mName" value="${esc(P.name)}"></div></div><nav class="steps" id="mSteps"></nav><div class="qtop-right"></div></header><div class="qbody" id="mBody"></div></div>`;
