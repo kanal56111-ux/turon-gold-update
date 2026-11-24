@@ -6,7 +6,24 @@ const ADMINS = ["osonyoutube_admin", "zyrnex"];
 const LICENSE = { pub: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0sSV9n1k6BP4Mb977wYLaZ6ExyW3a2IVlfv7mNeNvTLmbk1kNE9uGxwxc9OT+nuDnuFZmPXJUM0Pm4UWjGwxdQ==", prefix: "TGK-", message: "TURONGOLD1:" };
 const KEY = "turon-gold-gate";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-const store = patch => { const v = Object.assign(load(), patch); try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} return v; };
+const store = patch => { const v = Object.assign(load(), patch); try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} mirror(v); return v; };
+// Zaxira nusxalar: brauzer localStorage'ni tozalab yuborsa ham (iPhone/Safari shunday qilishi mumkin) qurilma ID, ro'yxat va kalit
+// IndexedDB va cookie'dan qaytariladi. Aks holda yangi ID paydo bo'lib, berilgan kalit ishlamay qolardi.
+const IDB = () => new Promise((ok, no) => { try { const r = indexedDB.open("turon-gold-gate", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); } catch (e) { no(e); } });
+function mirror(v) {
+  const txt = JSON.stringify(v);
+  IDB().then(db => { const t = db.transaction("kv", "readwrite"); t.objectStore("kv").put(txt, KEY); t.oncomplete = () => db.close(); }).catch(() => {});
+  try { if (/^https?:$/.test(location.protocol)) document.cookie = `${KEY}=${encodeURIComponent(txt)}; max-age=${60 * 60 * 24 * 3650}; path=/; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`; } catch {}
+}
+async function restore() {
+  try { if (localStorage.getItem(KEY)) { mirror(load()); return; } } catch {}
+  let txt = null;
+  try { txt = await IDB().then(db => new Promise(ok => { const r = db.transaction("kv").objectStore("kv").get(KEY); r.onsuccess = () => { ok(r.result || null); db.close(); }; r.onerror = () => { ok(null); db.close(); }; })); } catch {}
+  if (!txt) { const m = document.cookie.match(new RegExp("(?:^|; )" + KEY + "=([^;]*)")); if (m) try { txt = decodeURIComponent(m[1]); } catch {} }
+  if (txt) try { JSON.parse(txt); localStorage.setItem(KEY, txt); } catch {}
+}
+// iPhone brauzerida (Safari yoki Telegram ichida) ochilgan bo'lsa: bosh ekrandagi dastur xotirasi Safari'nikidan alohida
+const iosBrowser = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && /^https?:$/.test(location.protocol) && !navigator.standalone && !matchMedia("(display-mode: standalone)").matches;
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const base32 = b => { let s = "", buf = 0, bits = 0; for (const x of b) { buf = (buf << 8) | x; bits += 8; while (bits >= 5) { s += B32[(buf >> (bits - 5)) & 31]; bits -= 5; } buf &= 0xff; } return s; };
 async function deviceId() {
@@ -73,6 +90,7 @@ export function startGate() {
       steps(1),
       el("div", { class: "gate-hero" }, el("div", { class: "gate-logo" }, el("img", { src: logo, alt: "Turon Gold" })),
         el("h2", {}, "Roʻyxatdan oʻtish"), el("p", {}, "Roʻyxatdan oʻting — keyin shu qurilma uchun kalit olasiz.")),
+      iosBrowser() && el("p", { class: "gate-small", style: "color:#f5c568;margin:0 0 6px" }, "iPhone: avval Safari'da «Ulashish → Bosh ekranga qoʻshish» qiling va dasturni bosh ekrandagi belgidan oching. Roʻyxatdan oʻtish va kalitni oʻsha yerda qiling — Safari va bosh ekrandagi dastur xotirasi alohida."),
       field("Ismingiz", name), field("Telefon raqam", phone), field("Telegram username", tg),
       el("label", { class: "gate-check" }, agree, "Foydalanish shartlariga roziman"),
       err,
@@ -142,6 +160,8 @@ export function startGate() {
   function open() { gate.hidden = true; document.body.classList.remove("gated"); }
   document.body.classList.add("gated");
   (async () => {
+    await restore();
+    try { navigator.storage?.persist?.(); } catch {}
     id = await deviceId();
     const r = load();
     licensed = !!(r.licence && await verify(r.licence, id));

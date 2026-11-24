@@ -65,5 +65,32 @@ export function cleanPasted(text) {
   s = s.replace(/\\[ \t]*\n/g, "\n");                                  // markdown qator uzilishi: "...\" + yangi qator
   s = s.replace(/(?<!\\)\\([*_\[\]#\-.!()>~`+{}|<])/g, "$1");           // markdown qochirishlari (JSON'da bunday escape yo'q)
   s = s.replace(/^\s*```[a-z]*\s*$/gim, "");                              // ```json ramkasi
+  s = fixSmartQuotes(s);
   return s.trim();
+}
+
+// iPhone (va ba'zan ChatGPT ilovasi) JSON qo'shtirnoqlarini “chiroyli” qo'shtirnoqqa aylantiradi: { “title”: “…” } → JSON buziladi.
+// Faqat JSON ko'rinishidagi matnda: tuzilmaviy qo'shtirnoqlar oddiy " ga aylanadi, matn ichidagilari \" bo'lib saqlanadi.
+const SQ = /[\u201c\u201d\u201e\u201f\u2033]/;
+export function fixSmartQuotes(s) {
+  if (!SQ.test(s) || !/[{\[,]\s*[\u201c\u201d\u201e\u201f\u2033]|[\u201c\u201d\u201e\u201f\u2033]\s*:/.test(s)) return s;
+  const a = s.search(/[{\[]/), b = Math.max(s.lastIndexOf("}"), s.lastIndexOf("]"));
+  if (a < 0 || b < a) return s;
+  const src = s.slice(a, b + 1), isQ = c => c === '"' || SQ.test(c);
+  let out = "", inStr = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (!inStr) { if (isQ(c)) { out += '"'; inStr = true; } else out += c; continue; }
+    if (c === "\\") { out += c + (src[i + 1] ?? ""); i++; continue; }
+    if (c === "\n") { out += "\\n"; continue; }
+    if (isQ(c)) {
+      let j = i + 1; while (j < src.length && /\s/.test(src[j])) j++;
+      const nx = src[j];
+      if (c === '"' || nx === undefined || nx === "," || nx === "}" || nx === "]" || nx === ":") { out += '"'; inStr = false; }
+      else out += '\\"';
+      continue;
+    }
+    out += c;
+  }
+  return s.slice(0, a) + out + s.slice(b + 1);
 }

@@ -80,8 +80,17 @@ const PROVIDERS = {
 const allKeys = () => lsGet("tg-keys", []);
 const mask = k => k.length > 10 ? k.slice(0, 4) + "…" + k.slice(-4) : "••••";
 const publicKey = k => ({ id: k.id, provider: k.provider, label: k.label, status: k.status || "unknown", checked: k.checked || 0 });
+async function keyVerdict(r) {
+  if (!r) return "offline";
+  if (r.ok) return "ok";
+  const body = await r.text().catch(() => "");
+  if (/missing_permissions/i.test(body)) return "ok";      // ElevenLabs: kalit to'g'ri, faqat tekshiruv so'roviga ruxsat yo'q
+  if (r.status === 429 || r.status >= 500) return "ok";
+  return "bad";
+}
 function keysOf(provider) {
-  const keys = allKeys().filter(k => k.provider === provider && k.status !== "bad");
+  const all = allKeys().filter(k => k.provider === provider), good = all.filter(k => k.status !== "bad");
+  const keys = good.length ? good : all;
   if (!keys.length) throw new Error(`${PROVIDERS[provider]?.name || provider} kaliti kiritilmagan. Sozlamalar → API kalitlar bo'limida qo'shing.`);
   return keys.map(k => k.secret);
 }
@@ -214,7 +223,7 @@ window.turon = {
       const pv = PROVIDERS[k.provider]; if (!pv) throw new Error("Noma'lum xizmat.");
       const [url, opts] = pv.test(k.secret);
       const r = await xfetch(url, opts).catch(() => null);
-      k.status = !r ? "offline" : r.ok ? "ok" : "bad"; k.checked = Date.now(); lsSet("tg-keys", list); return publicKey(k);
+      k.status = await keyVerdict(r); k.checked = Date.now(); lsSet("tg-keys", list); return publicKey(k);
     }
   },
   ai: {

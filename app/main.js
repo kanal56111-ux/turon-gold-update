@@ -187,12 +187,23 @@ ipcMain.handle("keys:test", async (e, id) => {
   const pv = PROVIDERS[k.provider]; if (!pv) throw new Error("Noma'lum xizmat.");
   const [url, opts] = pv.test(dec(k.secret));
   const r = await net.fetch(url, opts).catch(() => null);
-  k.status = !r ? "offline" : r.ok ? "ok" : "bad"; k.checked = Date.now();
+  k.status = await keyVerdict(r); k.checked = Date.now();
   await writeJson(keysFile(), list);
   return publicKey(k);
 });
+// Tekshiruv natijasi. Kalit to'g'ri, lekin tekshiruv so'roviga ruxsati cheklangan bo'lsa (ElevenLabs kalitlari odatda shunday:
+// "missing_permissions") yoki limit/server xatosi bo'lsa — kalit yaroqli hisoblanadi. Faqat haqiqatan noto'g'ri kalit — "bad".
+async function keyVerdict(r) {
+  if (!r) return "offline";
+  if (r.ok) return "ok";
+  const body = await r.text().catch(() => "");
+  if (/missing_permissions/i.test(body)) return "ok";
+  if (r.status === 429 || r.status >= 500) return "ok";
+  return "bad";
+}
 async function keysOf(provider) {
-  const keys = (await allKeys()).filter(k => k.provider === provider && k.status !== "bad");
+  const all = (await allKeys()).filter(k => k.provider === provider), good = all.filter(k => k.status !== "bad");
+  const keys = good.length ? good : all;   // hammasi "yaroqsiz" deb belgilangan bo'lsa ham sinab ko'ramiz — xizmatning aniq xato matni chiqadi
   if (!keys.length) throw new Error(`${PROVIDERS[provider]?.name || provider} kaliti kiritilmagan. Sozlamalar → API kalitlar bo'limida qo'shing.`);
   return keys.map(k => dec(k.secret));
 }
