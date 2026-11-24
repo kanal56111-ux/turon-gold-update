@@ -1,8 +1,8 @@
 // Ro'yxatdan o'tish va kalit — tasdiqlangan Turon Gold prototipidagi oyna (dizayn va tartib o'sha).
-// Kalit tizimi: Qurilma ID ("TG" + 14 belgi) → foydalanuvchi ID'ni adminga yuboradi → admin «Turon Gold kalit beruvchi»
+// Kalit tizimi: Qurilma ID ("TG" + 14 belgi) → foydalanuvchi ID'ni Turon botga (@Turongold_bot) yuboradi → bot (yoki admin «Turon Gold kalit beruvchi»)
 // dasturida "TURONGOLD1:<ID>" ni P-256 (ECDSA, SHA-256) bilan imzolaydi → kalit "TGK-…". Dastur faqat OCHIQ kalit bilan
 // tekshiradi; maxfiy imzo kaliti faqat adminlar dasturida (parol bilan qulflangan). Kalitsiz dastur ochilmaydi.
-const ADMINS = ["osonyoutube_admin", "zyrnex"];
+const BOT = "Turongold_bot";   // kalit beruvchi Telegram bot
 const LICENSE = { pub: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0sSV9n1k6BP4Mb977wYLaZ6ExyW3a2IVlfv7mNeNvTLmbk1kNE9uGxwxc9OT+nuDnuFZmPXJUM0Pm4UWjGwxdQ==", prefix: "TGK-", message: "TURONGOLD1:" };
 const KEY = "turon-gold-gate";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
@@ -113,12 +113,12 @@ export function startGate() {
       el("h2", {}, "Kalit olish"),
       el("p", {}, "Kalit faqat shu qurilmada ishlaydi va yangilanishdan keyin ham saqlanadi."),
       el("div", { class: "gate-id" }, el("small", {}, "Qurilma ID"), el("strong", {}, shown(id)), copy),
-      el("ol", {}, ["Qurilma ID’ni nusxalang.", "Quyidagi adminlardan biriga yozing va ID’ni yuboring.", "Admin yuborgan kalitni keyingi oynaga qoʻying."]
+      el("ol", {}, ["Qurilma ID’ni nusxalang.", "Turon botni oching va ID’ni yuboring.", "Bot yuborgan kalitni keyingi oynaga qoʻying."]
         .map((t, i) => el("li", {}, el("b", {}, String(i + 1)), el("span", {}, t)))),
-      ...ADMINS.map(a => el("button", { type: "button", class: "btn gold", onClick: async () => {
+      el("button", { type: "button", class: "btn gold", onClick: async () => {
         try { await navigator.clipboard.writeText(shown(id)); } catch {}
-        openUrl("https://t.me/" + a); setTimeout(() => show("enter"), 600);
-      } }, "@" + a + " ga yozish")),
+        openUrl("https://t.me/" + BOT); setTimeout(() => show("enter"), 600);
+      } }, "Turon botdan kalit olish"),
       el("button", { type: "button", class: "btn", onClick: () => show("enter") }, "Kalitim bor"),
       el("p", { class: "gate-small" }, "Tugma bosilganda ID oʻzi nusxalanadi — chatga qoʻyib yuboring.")
     ];
@@ -134,16 +134,16 @@ export function startGate() {
     go.addEventListener("click", async () => {
       go.disabled = true;
       if (await verify(input.value, id)) { store({ licence: input.value.trim().replace(/\s+/g, "") }); licensed = true; show("done"); }
-      else { err.textContent = "Bu kalit shu qurilmaga mos emas. Admindan aynan shu Qurilma ID uchun kalit oling."; err.hidden = false; row.classList.add("bad"); go.disabled = false; }
+      else { err.textContent = "Bu kalit shu qurilmaga mos emas. Turon botga aynan shu Qurilma ID’ni yuborib kalit oling."; err.hidden = false; row.classList.add("bad"); go.disabled = false; }
     });
     return [
       steps(3), back("key"),
       el("h2", {}, "Kalitni kiriting"),
-      el("p", {}, "Admin yuborgan kalitni shu yerga qoʻying."),
+      el("p", {}, "Bot yuborgan kalitni (yoki butun xabarni) shu yerga qoʻying."),
       field("Kalit", row), err,
       el("div", { class: "gate-line" }, el("span", {}, "Qurilma ID"), el("span", {}, shown(id))),
       go,
-      el("p", { class: "gate-small" }, "Kalit yoʻqmi? ", el("button", { type: "button", class: "gate-link", onClick: () => show("key") }, "Adminga yozish"))
+      el("p", { class: "gate-small" }, "Kalit yoʻqmi? ", el("button", { type: "button", class: "gate-link", onClick: () => show("key") }, "Turon botdan olish"))
     ];
   }
   function done() {
