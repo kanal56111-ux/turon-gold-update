@@ -237,14 +237,16 @@ function drawTexts(g, W, H, f, l, P, res) {
   let y = top + 50 * U;
   if (L.sceneTitle && f.first && l < 2.6 && P.scenes[f.si]?.title) {
     const a = Math.min(1, l / .3, (2.6 - l) / .4), title = P.scenes[f.si].title;
-    g.save(); g.globalAlpha = Math.max(0, a); g.font = `900 ${44 * U}px ${FONT_STACK(L.font)}`;
+    g.save(); g.globalAlpha = Math.max(0, a); let fs = 44 * U; g.font = `900 ${fs}px ${FONT_STACK(L.font)}`;
+    const maxW = W - 100 * U - 60 * U; if (g.measureText(title).width > maxW) { fs *= maxW / g.measureText(title).width; g.font = `900 ${fs}px ${FONT_STACK(L.font)}`; }   // tor (9:16) kadrda kesilib qolmasin
     const tw = g.measureText(title).width + 60 * U;
     rr(g, 50 * U, y, tw, 82 * U, 14 * U); g.fillStyle = "rgba(10,6,30,.82)"; g.fill(); g.fillStyle = "#ffd23f"; g.fillRect(50 * U, y, 10 * U, 82 * U);
     g.fillStyle = "#fff"; g.textBaseline = "middle"; g.textAlign = "left"; g.fillText(title, 80 * U, y + 41 * U); g.restore();
   }
   if (f.ln.caption) {   // kadrga matn (masalan: 1453-yil)
     const a = Math.min(1, l / .35);
-    g.save(); g.globalAlpha = a; g.font = `900 ${58 * U}px ${FONT_STACK(L.font)}`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.save(); g.globalAlpha = a; let fs = 58 * U; g.font = `900 ${fs}px ${FONT_STACK(L.font)}`; g.textAlign = "center"; g.textBaseline = "middle";
+    const maxW = W * .9 - 70 * U; if (g.measureText(f.ln.caption).width > maxW) { fs *= maxW / g.measureText(f.ln.caption).width; g.font = `900 ${fs}px ${FONT_STACK(L.font)}`; }   // kadr chetidan chiqmasin
     const cy = (L.subPos === "top" ? H * .5 : top + 190 * U), tw = g.measureText(f.ln.caption).width + 70 * U;
     rr(g, W / 2 - tw / 2, cy - 48 * U, tw, 96 * U, 18 * U); g.fillStyle = "rgba(255,210,63,.95)"; g.fill();
     g.fillStyle = "#1a1030"; g.fillText(f.ln.caption, W / 2, cy + 2 * U); g.restore();

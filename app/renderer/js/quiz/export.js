@@ -8,9 +8,10 @@ export function exportSize(P) {
   const s = QUALITIES[P.export.quality] || 1080, l = Math.round(s * 16 / 9 / 2) * 2;
   return P.settings.ratio === "9:16" ? { w: s, h: l } : { w: l, h: s };
 }
-async function pickConfig(w, h, fps) {
+async function pickConfig(w, h, fps, mobile) {
   const level = w * h > 2560 * 1440 ? "avc1.640033" : w * h > 1920 * 1080 ? "avc1.640032" : "avc1.640028";
-  const bitrate = w * h > 2560 * 1440 ? 40e6 : w * h > 1920 * 1080 ? 20e6 : 12e6;
+  // Telefonda video xotirada yig'iladi — bitreyt pastroq (rasmli videolar uchun sifat farqi sezilmaydi), aks holda iPhone brauzeri xotirasi tugaydi
+  const bitrate = (w * h > 2560 * 1440 ? 40e6 : w * h > 1920 * 1080 ? 20e6 : 12e6) * (mobile ? .55 : 1);
   for (const hw of ["prefer-hardware", "no-preference", "prefer-software"]) {
     for (const codec of [level, "avc1.640034", "avc1.4d0034"]) {
       const cfg = { codec, width: w, height: h, bitrate, framerate: fps, hardwareAcceleration: hw, avc: { format: "avc" }, latencyMode: "quality" };
@@ -57,6 +58,23 @@ async function encodeAudio(muxer, wav, au) {
   await enc.flush(); enc.close();
 }
 
+// MP4 bo'laklarini yig'ish (mp4-muxer StreamTarget): asosan ketma-ket yoziladi, oxirida sarlavha o'lchami orqaga qaytib yangilanadi
+function byteSink() {
+  const segs = []; let end = 0;
+  return {
+    write(d, pos) {
+      d = new Uint8Array(d.buffer ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d);
+      if (pos === end) { segs.push({ pos, d }); end += d.length; return; }
+      // oldin yozilgan joyni yangilash
+      for (const s of segs) {
+        const a = Math.max(pos, s.pos), b = Math.min(pos + d.length, s.pos + s.d.length);
+        if (a < b) s.d.set(d.subarray(a - pos, b - pos), a - s.pos);
+      }
+      if (pos + d.length > end) { const from = Math.max(pos, end); segs.push({ pos: from, d: d.slice(from - pos) }); end = pos + d.length; }
+    },
+    blob() { const b = new Blob(segs.map(s => s.d), { type: "video/mp4" }); segs.length = 0; return b; }
+  };
+}
 // eng: { plan, draw(canvas,t), prepare(onStep), audio() → WAV ArrayBuffer } — boshqa shablonlar (hikoya) uchun
 export async function exportVideo(P, res, { onProgress, signal, eng }) {
   await loadKit();
@@ -65,11 +83,11 @@ export async function exportVideo(P, res, { onProgress, signal, eng }) {
   if (!target) return null;
   onProgress("Materiallar tayyorlanmoqda…", 0);
   if (eng) await eng.prepare(s => onProgress(s, 0)); else await res.prepare(P, s => onProgress(s, 0));
-  const config = await pickConfig(w, h, fps);
+  const mobile = window.turon?.platform === "mobile";
+  const config = await pickConfig(w, h, fps, mobile);
   const surf = kitCanvas(w, h);                          // dvigatel hujjatidagi canvas (shriftlar shu yerda)
   const out = document.createElement("canvas"); out.width = w; out.height = h;
   const og = out.getContext("2d", { alpha: false });
-  const mobile = window.turon?.platform === "mobile";
   let wav = null, au = null;
   if (mobile) {   // telefonda ovoz avval tayyorlanadi va videoning o'ziga yoziladi
     onProgress("Ovoz yig'ilmoqda…", 0);
@@ -77,8 +95,12 @@ export async function exportVideo(P, res, { onProgress, signal, eng }) {
     if (a) { wav = parseWav(a); au = await pickAudio(wav.rate, Math.min(2, wav.chans.length)); wav.chans = wav.chans.slice(0, 2); }
     if (a && !au) throw new Error("Bu telefon ovozni MP4 ga yoza olmadi.");
   }
-  const muxer = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), video: { codec: "avc", width: w, height: h, frameRate: fps },
-    ...(au ? { audio: { codec: au.mux, sampleRate: wav.rate, numberOfChannels: wav.chans.length }, firstTimestampBehavior: "offset" } : {}), fastStart: "in-memory" });
+  // Telefon: MP4 bo'laklari darhol tashqariga oqib chiqadi (butun video bir necha nusxada xotirada turmaydi) — iPhone'da
+  // oxirida «qorayib yopilib qolish» shundan edi. Kompyuter: avvalgidek.
+  const sink = mobile ? byteSink() : null;
+  const muxer = new Mp4Muxer.Muxer({ target: sink ? new Mp4Muxer.StreamTarget({ onData: (d, pos) => sink.write(d, pos) }) : new Mp4Muxer.ArrayBufferTarget(), video: { codec: "avc", width: w, height: h, frameRate: fps },
+    ...(au ? { audio: { codec: au.mux, sampleRate: wav.rate, numberOfChannels: wav.chans.length } } : {}), firstTimestampBehavior: "offset", fastStart: sink ? false : "in-memory" });
+  if (au) { onProgress("Ovoz videoga yozilmoqda…", 0); await encodeAudio(muxer, wav, au); wav = null; }   // ovoz oldin — keyin xotiradan bo'shaydi
   let encErr = null;
   const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: e => { encErr = e; } });
   enc.configure(config);
@@ -100,10 +122,9 @@ export async function exportVideo(P, res, { onProgress, signal, eng }) {
   await enc.flush(); enc.close();
   if (encErr) throw encErr;
   if (mobile) {
-    if (au) { onProgress("Ovoz videoga yozilmoqda…", 0.9); await encodeAudio(muxer, wav, au); }
     muxer.finalize();
     onProgress("Video saqlanmoqda…", 0.96);
-    const where = await turon.export.saveMobile(target, new Uint8Array(muxer.target.buffer));
+    const where = await turon.export.saveMobile(target, sink.blob());
     onProgress("Tayyor", 1);
     return { target: where, w, h, seconds: plan.total };
   }

@@ -10,6 +10,8 @@ import { loadBuffer, durationOf, wavFrom } from "../quiz/audio.js";
 import { cutVoice, transcribeVoice, pace } from "../voicealign.js";
 import { exportVideo, exportSize, QUALITIES } from "../quiz/export.js";
 import { openFlowDialog, renderFlowRunLine } from "../flow-dialog.js";
+import { generateImages } from "../genimages.js";
+import { runFree } from "../freeimg.js";
 import { Timeline } from "./timeline.js";
 import { externalAI } from "../extai.js";
 import { storyPlan, drawStory, prepareStory, scheduleStory, defaultStoryLook, frameAt, ensureLook, loadStudioFont, sfxUrl, MOTIONS, TRANSITIONS, FILTERS, OVERLAYS, SUB_STYLES, SUB_POS, FITS, STUDIO_FONTS, SFX, FILTER_CSS, STK_POS, STK_ANIM, LIVE, seekVideos, pauseVideos } from "./engine.js";
@@ -27,6 +29,7 @@ const ANIM_STYLES = { tale: "3D animated feature film style like a modern Pixar/
 const UZ_HISTORY_NOTE = "Bu O'ZBEK TARIXI yo'nalishi: mavzu O'zbekiston va Markaziy Osiyo tarixi (Temuriylar, Somoniylar, Buyuk Ipak yo'li, Samarqand, Buxoro, Xiva, jadidlar va h.k.). Video o'zbek tomoshabini uchun.";
 const UZ_HISTORY_STYLE = "Rich 2D historical storybook illustration of Central Asia: warm golden light, detailed Uzbek architecture (blue-tiled domes, madrasas, caravanserais), traditional chapan robes and doppi caps, clean ink outlines with soft painted textures, cinematic composition";
 let TPLS = null;
+let storyFree = null;   // telefonda bepul rasm navbati (qayta bosilsa to'xtaydi)
 async function templates() { if (!TPLS) { const j = await (await fetch("app://turon/assets/story/builtin.json")).json(); TPLS = Array.isArray(j) ? j : j.templates; } return TPLS; }
 export const isStory = P => P.kind === "story";
 
@@ -292,7 +295,9 @@ export function openStory(view, P, ctx) {
   // Promptlarni dastur ichida yozish jarayoni (qadamlar almashsa ham davom etadi)
   const gen = { running: false, done: 0, total: 0, cancel: false, err: "", token: 0, phase: "" };
   const NO_TEXT = "no text, no letters, no words, no captions, no titles, no signs, no watermark";
-  const withNoText = p => /no text/i.test(p) ? p : p.replace(/[.\s]+$/, "") + ", " + NO_TEXT;
+  // Bitta kadr — bitta sahna: AI ba'zan vertikal kadrni 2–3 bo'lakli komiks/kollaj qilib chizadi (videoda rasm ustma-ust takrorlangandek ko'rinadi)
+  const ONE_SCENE = "one single full-frame scene, no panels, no collage, no split screen, no comic strip, no grid";
+  const withNoText = p => { let s = String(p || "").replace(/[.\s]+$/, ""); if (!s) return s; if (!/no text/i.test(s)) s += ", " + NO_TEXT; if (!/no panels/i.test(s)) s += ", " + ONE_SCENE; return s; };
   function stFrames(body) {
     let target = allLines(P).findIndex(x => !x.ln.image), alive = true;
     const genBtn = () => gen.running
@@ -323,6 +328,7 @@ export function openStory(view, P, ctx) {
       const fi = tg.closest("[data-fi]"); if (fi) { target = +fi.dataset.fi; body.querySelectorAll(".fcard").forEach(c => c.classList.toggle("target", +c.dataset.fi === target)); }
       if (tg.closest("#fCopy")) { if (!L.some(x => x.ln.prompt)) return toast("Avval promptlarni yozing — \"Promptlarni yozish\" tugmasi", true); copyText(L.map((x, n) => `${n + 1}. ${x.ln.prompt || x.ln.text}`).join("\n\n")); }
       if (tg.closest("#fGen")) {
+        if (window.turon?.platform === "mobile") return mobileGen();   // telefonda Flow yo'q — API yoki bepul rasm
         openFlow();
       }
       if (tg.closest("#fFiles")) {
@@ -343,7 +349,43 @@ export function openStory(view, P, ctx) {
         if (how === "in") return insidePrompts();
       }
     };
+    // Telefon: rasmlarni dastur ichida yaratish — API kaliti (Gemini/OpenAI) yoki ro'yxatsiz bepul xizmat
+    function mobileGen() {
+      if (storyFree) { storyFree.stop = true; toast("To'xtatilmoqda…"); return; }
+      const L = allLines(P), jobs = L.map((x, n) => ({ n, prompt: withNoText(x.ln.prompt || x.ln.text), ratio: P.settings.ratio || "16:9", name: `kadr-${n + 1}` })).filter(j => !L[j.n].ln.image && j.prompt);
+      if (!jobs.length) return toast("Hamma kadrda rasm bor. Almashtirish uchun avval ✕ bilan olib tashlang.");
+      const noPrompt = L.filter(x => !x.ln.image && !x.ln.prompt).length;
+      const setImg = (n, url) => { const x = allLines(P)[n]; if (x) { x.ln.image = url; save(); if (alive) render(); } };
+      const m = $("#modal"), c = $("#modalCard"); c.className = "modal-card";
+      c.innerHTML = `<h3>Rasmlarni yaratish</h3><p class="muted">${jobs.length} ta kadrga rasm kerak. Telefonda Google Flow ishlamaydi — quyidagi usullardan birini tanlang.${noPrompt ? ` <br><span class="faint">${noPrompt} ta kadrda prompt yo'q — ular uchun diktor matni ishlatiladi. Yaxshisi avval «Promptlarni yozish».</span>` : ""}</p>
+        <div class="stack" style="gap:8px;margin-top:10px"><button class="btn gold" id="mgApi">${icon("sparkle")} API bilan yaratish</button><span class="faint" style="font-size:12px;margin:-4px 0 2px">Sozlamalardagi Gemini yoki OpenAI kalitingiz bilan</span>
+        <button class="btn" id="mgFree">${icon("sparkle")} Bepul rasm (ro'yxatsiz)</button><span class="faint" style="font-size:12px;margin:-4px 0 2px">Kalit kerak emas · har biri ~45 soniyada, navbat bilan</span>
+        <button class="btn ghost" id="mgFiles">${icon("image")} Galereyadan tanlash</button></div>
+        <div class="modal-actions"><button class="btn ghost" id="mgX">Yopish</button></div>`;
+      paintIcons(c); m.hidden = false;
+      const close = () => { m.hidden = true; };
+      c.querySelector("#mgX").onclick = close;
+      c.querySelector("#mgFiles").onclick = () => { close(); body.querySelector("#fFiles")?.click(); };
+      c.querySelector("#mgApi").onclick = async () => {
+        const r = await generateImages({ projectId: P.id, settings: S(), jobs, onEach: setImg });
+        if (alive) render(); const e = $("#fErr");
+        if (r.fail) { if (e) e.textContent = `${r.ok} ta rasm yaratildi, ${r.fail} ta xato: ${r.lastErr}`; } else toast(r.ok + " ta rasm yaratildi");
+      };
+      c.querySelector("#mgFree").onclick = async () => {
+        close(); storyFree = { stop: false }; const run = storyFree;
+        toast(`${jobs.length} ta rasm navbat bilan yaratiladi (har biri ~45 s). «Rasmlarni yaratish» qayta bosilsa to'xtaydi.`);
+        const label = () => body.querySelector("#fGen");
+        try {
+          const r = await runFree({ projectId: P.id, jobs, isStopped: () => run.stop, onEach: setImg,
+            onStatus: txt => { const b = label(); if (b) b.innerHTML = `<span class="spin"></span> ${esc(txt)} · To'xtatish`; } });
+          const e = $("#fErr");
+          if (r.fail) { if (e) e.textContent = `${r.ok} ta rasm yaratildi, ${r.fail} ta xato: ${r.lastErr}`; } else toast(run.stop ? `To'xtatildi — ${r.ok} ta rasm tayyor` : r.ok + " ta rasm yaratildi");
+        } catch (er) { toast(errorText(er), true); }
+        finally { storyFree = null; if (alive) render(); }
+      };
+    }
     function openFlow() {
+      let fixed = 0; allLines(P).forEach(x => { if (x.ln.prompt) { const q = withNoText(x.ln.prompt); if (q !== x.ln.prompt) { x.ln.prompt = q; fixed++; } } }); if (fixed) save();
       openFlowDialog({
         project: P,
         allLines,

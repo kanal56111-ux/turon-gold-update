@@ -24,6 +24,8 @@
 
   var Filesystem = {
     writeFile: function (o) { return put(o.path, new Blob([bodyOf(o)], { type: mimeOf(o.path) })).then(function () { return { uri: "tgfs:/" + clean(o.path) }; }); },
+    // Katta fayl (tayyor video) — base64siz, bir martada
+    writeBlob: function (o) { var b = o.blob.type ? o.blob : new Blob([o.blob], { type: mimeOf(o.path) }); return put(o.path, b).then(function () { return { uri: "tgfs:/" + clean(o.path) }; }); },
     appendFile: function (o) {
       return get(o.path).then(function (r) { return r.blob(); }, function () { return new Blob([]); })
         .then(function (old) { return put(o.path, new Blob([old, bodyOf(o)], { type: mimeOf(o.path) })); });
@@ -58,12 +60,17 @@
   // bo'lgach shu yerda tugma chiqadi. Ulashish yo'q brauzerda — fayl yuklab olinadi.
   function saveOverlay(file) {
     return new Promise(function (done) {
+      var canShare = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
       var o = document.createElement("div");
       o.style.cssText = "position:fixed;inset:0;z-index:300;background:rgba(10,6,20,.72);display:flex;align-items:center;justify-content:center;padding:20px";
       o.innerHTML = '<div style="background:#1e192e;border:1px solid #3a3052;border-radius:16px;padding:22px;max-width:360px;width:100%;display:grid;gap:12px;text-align:center;color:#faf5ff;font:15px/1.4 system-ui,sans-serif">' +
-        '<b style="font-size:18px">Video tayyor</b><span style="color:#c2b6d8">«Videoni saqlash»ni bosing va ochilgan oynada «Videoni saqlash» (Save Video) ni tanlang — video Rasmlar ilovasiga tushadi.</span>' +
-        '<button data-a="share" style="min-height:48px;border:0;border-radius:10px;background:linear-gradient(180deg,#ffd476,#e9ad3d);color:#191205;font-weight:700;font-size:16px">Videoni saqlash</button>' +
-        '<button data-a="dl" style="min-height:44px;border:1px solid #3a3052;border-radius:10px;background:#2a233d;color:#faf5ff;font-weight:600">Fayl sifatida yuklab olish</button>' +
+        '<b style="font-size:18px">Video tayyor</b>' +
+        (canShare
+          ? '<span style="color:#c2b6d8">«Videoni saqlash»ni bosing va ochilgan oynada «Videoni saqlash» (Save Video) ni tanlang — video Rasmlar ilovasiga tushadi.</span>' +
+            '<button data-a="share" style="min-height:48px;border:0;border-radius:10px;background:linear-gradient(180deg,#ffd476,#e9ad3d);color:#191205;font-weight:700;font-size:16px">Videoni saqlash</button>' +
+            '<button data-a="dl" style="min-height:44px;border:1px solid #3a3052;border-radius:10px;background:#2a233d;color:#faf5ff;font-weight:600">Fayl sifatida yuklab olish</button>'
+          : '<span style="color:#c2b6d8">Bu brauzer videoni to\'g\'ridan-to\'g\'ri saqlay olmaydi. «Videoni ochish»ni bosing, video ochilgach pastdagi ulashish belgisini bosib «Videoni saqlash» (Save Video) ni tanlang. Eng qulayi — dasturni Safari orqali bosh ekranga qo\'shib, o\'sha yerdan ishlatish.</span>' +
+            '<button data-a="dl" style="min-height:48px;border:0;border-radius:10px;background:linear-gradient(180deg,#ffd476,#e9ad3d);color:#191205;font-weight:700;font-size:16px">Videoni ochish</button>') +
         '<button data-a="close" style="min-height:40px;border:0;background:none;color:#c2b6d8">Yopish</button></div>';
       o.onclick = function (e) {
         var a = e.target.getAttribute && e.target.getAttribute("data-a"); if (!a) return;
@@ -86,7 +93,7 @@
       return get(path).then(function (r) { return r.blob(); }).then(function (b) {
         var file = new File([b], name, { type: mimeOf(name) });
         var can = navigator.canShare && navigator.canShare({ files: [file] });
-        if (!can) { download(file); return {}; }
+        if (!can) return saveOverlay(file).then(function () { return {}; });
         return navigator.share({ files: [file], title: o.title }).then(function () { return {}; }, function (er) {
           if (er && er.name === "AbortError") return {};
           return saveOverlay(file).then(function () { return {}; });   // NotAllowedError: tugma orqali

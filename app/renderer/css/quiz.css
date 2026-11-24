@@ -1035,7 +1035,7 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
 .ca-btn:hover { border-color: var(--accent); }
 .ca-btn .ca-ic { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: var(--wash); color: var(--accent); flex: none; }
 .ca-btn .ca-ic svg { width: 24px; height: 24px; } .ca-btn b { font-size: 16px; display: block; } .ca-btn small { color: var(--muted); font-size: 12.5px; }
-.my-tpl { position: relative; } .tpl-edit { position: absolute; top: 8px; right: 8px; z-index: 2; background: rgba(0,0,0,.55); color: #fff; }
+.my-tpl { position: relative; min-width: 0; } .my-tpl > .tpl { display: block; width: 100%; } .tpl-edit { position: absolute; top: 8px; right: 8px; z-index: 2; background: rgba(0,0,0,.55); color: #fff; }
 .te-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .te-grid .full { grid-column: 1 / -1; }
 .te-cover { aspect-ratio: 16 / 9; border-radius: 12px; border: 1px dashed var(--line); background: var(--bg) center / cover no-repeat; display: grid; place-items: center; color: var(--faint); width: 100%; }
 .te-page { max-width: 1100px; margin: 0 auto; }

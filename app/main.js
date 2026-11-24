@@ -524,6 +524,38 @@ function ttsBody(text, voice, style, plain) {
   return m => ({ contents: [{ parts: [plain ? { text } : verbatimTts(m) ? { text, speech_metadata: { style } } : { text: style + ": " + text }] }],
     generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } });
 }
+// Ovozni eshitib tekshirish: Gemini yaratgan ovoz aynan matnni o'qiganini tasdiqlaymiz. Boshida/oxirida ortiqcha gap
+// (masalan, inglizcha ohang ko'rsatmasi) yoki boshqa so'zlar bo'lsa — bu variant qabul qilinmaydi va ovoz toza matn bilan qayta yaratiladi.
+// Kirill → lotin (o'zbek/rus): Gemini matnni boshqa alifboda yozib bersa ham taqqoslash to'g'ri ishlasin
+const CYR = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "yo", ж: "j", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "x", ц: "ts", ч: "ch", ш: "sh", щ: "sh", ъ: "", ы: "i", ь: "", э: "e", ю: "yu", я: "ya", ў: "o", қ: "q", ғ: "g", ҳ: "h" };
+const ttsNorm = s => String(s || "").toLowerCase().replace(/[а-яёўқғҳ]/g, c => CYR[c] ?? c).normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "");
+function ttsDice(a, b) {
+  if (a.length < 2 || b.length < 2) return a === b ? 1 : 0;
+  const m = new Map(); for (let i = 0; i < a.length - 1; i++) { const g = a.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); }
+  let hit = 0; for (let i = 0; i < b.length - 1; i++) { const g = b.slice(i, i + 2), c = m.get(g); if (c) { hit++; m.set(g, c - 1); } }
+  return 2 * hit / (a.length + b.length - 2);
+}
+// null — tekshirib bo'lmadi (kalit/limit) → variant qabul qilinadi; true/false — mos/mos emas
+function ttsMatches(heard, text) {
+  if (heard == null || !String(heard).trim()) return true;
+  const h = ttsNorm(heard), x = ttsNorm(text); if (!x) return true;
+  if (h.length > x.length * 1.4 + 10) return false;      // matndan ancha ko'p gapirilgan
+  if (x.length >= 16) {                                    // matn boshidan oldin yoki oxiridan keyin ortiqcha gap
+    const a = h.indexOf(x.slice(0, 10)), z = h.lastIndexOf(x.slice(-10));
+    if (a > 6 || (z >= 0 && h.length - (z + 10) > 6)) return false;
+  }
+  return ttsDice(h, x) >= .45;
+}
+const TTS_CHECK = text => `Transcribe exactly what is spoken in this audio, word for word, including ANY extra words before or after (for example English instructions). Write it in the same alphabet as this reference text. Reference text: "${String(text).replace(/\s+/g, " ").slice(0, 600)}". Return JSON {"heard":"..."}.`;
+async function ttsHeard(pcm, rate, text) {
+  try {
+    const res = await gemini(await gTextModel(), { contents: [{ parts: [{ inlineData: { mimeType: "audio/wav", data: wav(pcm, rate).toString("base64") } }, { text: TTS_CHECK(text) }] }],
+      generationConfig: { responseMimeType: "application/json", temperature: 0 } });
+    const txt = (res?.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
+    const h = JSON.parse(txt.match(/\{[\s\S]*\}/)?.[0] || "{}").heard;
+    return typeof h === "string" ? h : null;
+  } catch { return null; }
+}
 // Matnga nisbatan haddan uzun ovoz — model ortiqcha narsa o'qigan (masalan, ko'rsatmani)
 const ttsTooLong = (text, sec) => sec > String(text).length / 5 + 4;
 ipcMain.handle("ai:tts", async (e, { model, text, voice, style, projectId, name }) => {
@@ -537,7 +569,8 @@ ipcMain.handle("ai:tts", async (e, { model, text, voice, style, projectId, name 
     const part = res?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
     if (!part) { if (best) break; continue; }
     const rate = Number(/rate=(\d+)/.exec(part.inlineData.mimeType || "")?.[1] || 24000), pcm = Buffer.from(part.inlineData.data, "base64"), lv = pcmLevel(pcm);
-    const long = ttsTooLong(text, pcm.length / 2 / rate);
+    let long = ttsTooLong(text, pcm.length / 2 / rate);
+    if (!long && !ttsMatches(await ttsHeard(pcm, rate, text), text)) long = true;
     const score = (long ? 0 : 10) + lv.rms;
     if (!best || score > best.score) best = { pcm, rate, lv, long, score };
     if (!long && lv.rms >= .045) break;   // to'g'ri uzunlik va oddiy ovoz
