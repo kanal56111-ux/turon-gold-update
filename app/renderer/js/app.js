@@ -5,6 +5,7 @@ import { t, setUiLang } from "./i18n.js";
 import { newQuizProject, openQuiz } from "./quiz/flow.js";
 import { newStoryProject, newReadyProject, newCustomProject, openStory } from "./story/flow.js";
 import { newMonsterProject, openMonster } from "./monster/flow.js";
+import { newMontajProject, openMontaj } from "./montaj/flow.js";
 import { loadKit } from "./quiz/oldkit.js";
 
 const view = $("#view");
@@ -85,11 +86,13 @@ function create() {
   const mine = app.settings.myTemplates || [];
   view.innerHTML = `<div class="page"><div class="page-head"><div><h1>${t("Yaratish")}</h1><p>${t("Shablonni tanlang")}</p></div></div>
     <div class="create-actions"><button class="ca-btn" id="cTpl"><span class="ca-ic">${icon("plus")}</span><span><b>Shablon yaratish</b><small>O'z stilingiz, qoidalaringiz, qahramonlaringiz va muqovangiz bilan</small></span></button>
+      <button class="ca-btn" id="cMontaj"><span class="ca-ic">${icon("film")}</span><span><b>Tayyor montaj</b><small>Tayyor rasmlar va ovozni qo'ying — dastur subtitr va o'tish effektlari bilan video qilib beradi</small></span></button>
       <button class="ca-btn" id="cReady"><span class="ca-ic">${icon("mic")}</span><span><b>Tayyor loyiha</b><small>Tayyor ovozni qo'ying — dastur tinglab, rasmlar rejasini va promptlarni tuzadi, rasmlarni ovozga moslab joylaydi</small></span></button></div>
     ${mine.length ? `<h2 class="sec">Mening shablonlarim</h2><div class="tpl-grid">${mine.map(c => `<div class="my-tpl"><button class="tpl" data-mytpl="${esc(c.id)}" style="background-image:url('${esc(c.cover || cover("template-stickman"))}')"><span class="tpl-meta"><b>${esc(c.name || "Nomsiz")}</b><small>${esc(c.about || "")}</small></span></button><button class="icon-btn sm tpl-edit" data-edtpl="${esc(c.id)}" title="Tahrirlash">${icon("gear")}</button></div>`).join("")}</div>` : ""}
     <h2 class="sec">Tayyor shablonlar</h2><div class="tpl-grid">${TEMPLATES.map(tplCard).join("")}</div></div>`;
   bindTemplates();
   $("#cTpl").onclick = () => navigate("tplEdit");
+  $("#cMontaj").onclick = async () => { try { const p = newMontajProject(); p.settings.lang = app.settings.lastLang || "uz"; await turon.projects.save(p); openProject(p.id, p); } catch (e) { toast(errorText(e), true); } };
   $("#cReady").onclick = async () => { try { const p = newReadyProject(); p.settings.lang = app.settings.lastLang || "uz"; await turon.projects.save(p); openProject(p.id, p); } catch (e) { toast(errorText(e), true); } };
   view.querySelectorAll("[data-mytpl]").forEach(b => { b.onclick = async () => { const c = mine.find(x => x.id === b.dataset.mytpl); if (!c) return; const p = newCustomProject(c); p.settings.lang = app.settings.lastLang || "uz"; await turon.projects.save(p); openProject(p.id, p); }; });
   view.querySelectorAll("[data-edtpl]").forEach(b => { b.onclick = e => { e.stopPropagation(); navigate("tplEdit", b.dataset.edtpl); }; });
@@ -175,7 +178,7 @@ async function renderProjectCards(box, limit) {
   box.innerHTML = list.map(p => {
     const x = topicOf(p.template, p.topic);
     return `<div class="proj${sel ? " selecting" : ""}${sel?.has(p.id) ? " picked" : ""}" data-pid="${p.id}">${sel ? `<span class="proj-check">${sel.has(p.id) ? icon("check") : ""}</span>` : ""}<button class="proj-cover" data-open="${p.id}" style="background-image:url('${p.cover || cover(x?.cover || "template-quiz")}')"></button>
-      <div class="proj-body"><div><b>${esc(p.name)}</b><small>${esc(x?.name || (p.template === "ready" ? "Tayyor loyiha" : p.template === "custom" ? "Mening shablonim" : ""))} · ${STEP[p.step] || ""} · ${ago(p.updated)}</small></div>
+      <div class="proj-body"><div><b>${esc(p.name)}</b><small>${esc(x?.name || (p.template === "ready" ? "Tayyor loyiha" : p.template === "custom" ? "Mening shablonim" : p.template === "montaj" ? "Tayyor montaj" : ""))} · ${STEP[p.step] || ""} · ${ago(p.updated)}</small></div>
       <button class="icon-btn sm" data-del="${p.id}" title="${t("O'chirish")}">${icon("trash")}</button></div></div>`;
   }).join("");
   box.onclick = async e => {
@@ -215,7 +218,7 @@ async function openProject(id, preloaded) {
   try {
     const p = preloaded || await turon.projects.load(id);
     document.body.classList.add("studio-mode");
-    app.cleanup = (p.kind === "story" ? openStory : p.kind === "monster" ? openMonster : openQuiz)(view, p, { settings: () => app.settings, saveSettings: async patch => { app.settings = await turon.settings.set(patch); }, exit: () => navigate("home") });
+    app.cleanup = (p.kind === "story" ? openStory : p.kind === "monster" ? openMonster : p.kind === "montaj" ? openMontaj : openQuiz)(view, p, { settings: () => app.settings, saveSettings: async patch => { app.settings = await turon.settings.set(patch); }, exit: () => navigate("home") });
   } catch (e) { toast(errorText(e), true); navigate("projects"); }
 }
 
