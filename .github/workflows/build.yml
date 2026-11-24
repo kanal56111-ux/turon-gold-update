@@ -59,7 +59,7 @@ jobs:
           npx electron-builder --win nsis --publish never
           ls dist
       - uses: actions/upload-artifact@v4
-        with: { name: windows, path: "app/dist/*.exe", retention-days: 14 }
+        with: { name: windows, path: "app/dist/*.exe", retention-days: 1 }
       - name: Relizga chiqarish
         if: needs.version.outputs.assets == 'yes'
         env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN }}" }
@@ -95,7 +95,7 @@ jobs:
           [ "${{ matrix.arch }}" = x64 ] && mv dist/latest-mac.yml dist/latest-mac-x64.yml || true
           ls dist
       - uses: actions/upload-artifact@v4
-        with: { name: "mac-${{ matrix.arch }}", path: "app/dist/*.dmg", retention-days: 14 }
+        with: { name: "mac-${{ matrix.arch }}", path: "app/dist/*.dmg", retention-days: 1 }
       - name: Relizga chiqarish
         if: needs.version.outputs.assets == 'yes'
         env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN }}" }
@@ -146,7 +146,7 @@ jobs:
           $BT/apksigner sign --ks $KS --ks-key-alias $ALIAS --ks-pass pass:$PASS --key-pass pass:$PASS --out $OUT /tmp/aligned.apk
           $BT/apksigner verify $OUT && ls -la $OUT
       - uses: actions/upload-artifact@v4
-        with: { name: android, path: "TuronGold-Android-*.apk", retention-days: 14 }
+        with: { name: android, path: "TuronGold-Android-*.apk", retention-days: 1 }
       - name: Relizga chiqarish
         if: needs.version.outputs.assets == 'yes'
         env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN }}" }
@@ -185,7 +185,7 @@ jobs:
           mkdir -p /tmp/ipa/Payload && cp -R /tmp/App.xcarchive/Products/Applications/App.app /tmp/ipa/Payload/
           cd /tmp/ipa && zip -qry $GITHUB_WORKSPACE/TuronGold-iPhone-${{ needs.version.outputs.ver }}.ipa Payload && ls -la $GITHUB_WORKSPACE/*.ipa
       - uses: actions/upload-artifact@v4
-        with: { name: iphone, path: "TuronGold-iPhone-*.ipa", retention-days: 14 }
+        with: { name: iphone, path: "TuronGold-iPhone-*.ipa", retention-days: 1 }
       - name: Relizga chiqarish
         if: needs.version.outputs.assets == 'yes'
         env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN }}" }
