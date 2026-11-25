@@ -9,6 +9,7 @@ import { DEFAULT_MODELS } from "../js/data.js";
 const Cap = window.Capacitor;
 const plugin = n => Cap?.registerPlugin ? Cap.registerPlugin(n) : null;
 const FS = plugin("Filesystem"), Share = plugin("Share"), Browser = plugin("Browser"), AppP = plugin("App");
+const Gallery = Cap?.getPlatform?.() === "android" ? plugin("GallerySaver") : null;   // mobile/native/android-src/GallerySaverPlugin.java
 const DIR = "DATA";
 const VERSION = window.TURON_VERSION || "2.0.0";
 const UPDATE_REPO = "kanal56111-ux/turon-gold-update";
@@ -518,9 +519,16 @@ window.turon = {
         else await writeBytes(rel, new Uint8Array(await bytes.arrayBuffer()));
       } else await writeBytes(rel, bytes);
       const { uri } = await FS.getUri({ path: rel, directory: DIR });
+      // Android: video ilovaning yopiq papkasida qolib, Galereyada ko'rinmasdi — endi o'zi Galereyaga (Movies/Turon Gold) saqlanadi.
+      let shown = uri;
+      if (Cap?.getPlatform?.() === "android" && Gallery) {
+        const file = rel.split("/").pop();
+        try { const g = await Gallery.saveVideo({ path: uri, name: file }); shown = `Galereyaga saqlandi: ${g?.folder || "Movies/Turon Gold"}/${file}`; }
+        catch (er) { console.warn("gallery:", er); shown = `Galereyaga saqlab bo'lmadi (${er?.message || er}). Keyingi oynada «Saqlash» ni tanlang.`; }
+      }
       try { await Share.share({ title: "Turon Gold video", files: [uri], dialogTitle: "Videoni saqlash yoki yuborish" }); }
       catch (er) { if (!/cancel/i.test(String(er?.message || er))) console.warn("share:", er); }
-      return uri;
+      return shown;
     }
   },
   shell: {
