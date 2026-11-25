@@ -406,6 +406,18 @@ export function renderQuestions(body, state) {
     if (e.target.dataset.a) { q.a = +e.target.dataset.a; q.va = null; c.querySelectorAll(".qopt").forEach((l, k) => l.classList.toggle("ok", k === q.a)); }
     state.save();
   };
+  // Bitta katakka uchta javob yozilsa («Cat B) Rabbit C) Goat»), ular A / B / C kataklariga o'zi ajratiladi.
+  // Yozish tugagach (katakdan chiqilganda yoki Enter bosilganda) tekshiriladi — yozish paytida bo'linmaydi.
+  pane.onchange = e => {
+    const k = e.target.dataset?.o; if (k == null) return;
+    const c = e.target.closest(".qcard"); if (!c) return;
+    const parts = splitOptions(e.target.value, +k); if (!parts) return;
+    const q = P.questions[+c.dataset.i];
+    parts.forEach((v, j) => { if (v != null) q.o[j] = v; });
+    q.va = null; state.save();
+    c.querySelectorAll("[data-o]").forEach((inp, j) => { inp.value = q.o[j] ?? ""; });
+    toast("Javoblar A, B, C kataklariga ajratildi");
+  };
   pane.onclick = async e => {
     const tg = e.target;
     if (tg.closest("#hookOn")) { P.look.hookOn = !P.look.hookOn; tg.closest("#hookOn").classList.toggle("on", P.look.hookOn); state.save(); return; }
@@ -577,4 +589,20 @@ export function renderQuestions(body, state) {
   bindFooter(body, state, () => questionsReady(P) ? null : P.questions.length ? "Barcha savollar va 3 ta variantni to'ldiring." : "Avval savollarni yarating.");
   setMode(mode);
   return () => { document.removeEventListener("paste", onPaste); document.removeEventListener("click", closeMenu); offFlow(); offUrl(); closePanel(); };
+}
+
+// «Cat B) Rabbit C) Goat» yoki «A) Cat B) Rabbit C) Goat» → ["Cat","Rabbit","Goat"]. Belgisiz bosh qism shu katakka
+// tushadi. Noaniq holatda — null (hech narsa o'zgarmaydi).
+export function splitOptions(text, k) {
+  const re = /(?:^|\s)([ABCabc])\)\s*/g, marks = [];
+  let m; while ((m = re.exec(text))) marks.push({ L: "abc".indexOf(m[1].toLowerCase()), at: m.index, end: re.lastIndex });
+  // Kamida 2 ta belgi, tartib bilan (B) dan keyin C)) — «Plan B) is fine» kabi oddiy matn bo'linmaydi
+  if (marks.length < 2 || marks.some((x, i) => i && x.L <= marks[i - 1].L)) return null;
+  const out = [null, null, null], head = text.slice(0, marks[0].at).trim();
+  if (head) { if (marks[0].L - 1 !== k) return null; out[k] = head; }   // belgisiz bosh qism faqat shu katakning o'ziga
+  else if (marks[0].L !== 0 && marks[0].L !== k) return null;
+  marks.forEach((mk, i) => { const v = text.slice(mk.end, i + 1 < marks.length ? marks[i + 1].at : text.length).trim(); if (v) out[mk.L] = v; });
+  const n = out.filter(v => v != null).length;
+  if (n < 2 || new Set(marks.map(x => x.L)).size !== marks.length) return null;
+  return out;
 }
