@@ -137,7 +137,10 @@ export function drawIntro(c, id, P, imgs, u, dur) {
   const lang = ensureIntroTexts(P);
   const p = { sub: "car", set: { introT: P.introTitle || P.name, introS: (INTRO_TX[P.settings.lang] || INTRO_TX.en).tag, introC: "", lang, ar: P.settings.ratio, n: P.questions.length, timer: P.look.T, sec: P.look.T }, qs: P.questions };
   const A = { car: {} }, list = [];
-  P.questions.slice(0, 6).forEach((q, i) => { list.push({ id: "q" + i }); if (imgs[i]) A.car["q" + i] = imgs[i]; });
+  // Introdagi «?» belgisi logoni yopishi kerak: savolda belgilangan logo joyi (q.mask) beriladi.
+  // Avval berilmasdi — belgi har rasmda bir xil nuqtaga (o'rtadan pastroq) tushib, mashinaning turli joyida turib qolardi.
+  const stOf = (q, im) => q.mask && im ? { u: q.mask.cx, v: q.mask.cy, s: q.mask.size * Math.min(im.naturalWidth || im.width, im.naturalHeight || im.height) / Math.max(1, im.naturalWidth || im.width) } : undefined;
+  P.questions.slice(0, 6).forEach((q, i) => { list.push({ id: "q" + i, st: stOf(q, imgs[i]) }); if (imgs[i]) A.car["q" + i] = imgs[i]; });
   const sg = { dur, type: "intro" }, TL = { list, n: P.questions.length, segs: [sg], total: dur };
   const g = c.getContext("2d");
   g.save();

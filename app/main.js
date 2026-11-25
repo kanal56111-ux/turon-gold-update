@@ -110,12 +110,18 @@ function setupAutoUpdate() {
     setTimeout(check, 6000); setInterval(check, 6 * 3600 * 1000);
     return;
   }
-  au.autoDownload = true; au.autoInstallOnAppQuit = true;
+  // Windows: o'rnatuvchi KO'RINADIGAN rejimda ishlaydi (oyna va jarayon chizig'i bilan).
+  // Avval jim (silent) rejimda edi: dastur yopilib, 1-2 daqiqa hech narsa ko'rinmasdi, eski "Turon Gold.exe" allaqachon
+  // o'chirilgan, yangisi hali yozilmagan bo'lardi — shu paytda yorliq bosilsa "Объект изменен или перемещен" xatosi chiqardi.
+  // Dastur yopilganda jim o'rnatish ham o'chirildi (xuddi shu xato) — "Keyinroq" bosilsa, keyingi ochilishda yana so'raladi.
+  au.autoDownload = true; au.autoInstallOnAppQuit = false;
+  let asked = false;
   au.on("update-downloaded", async info => {
+    if (asked) return; asked = true;
     const w = BrowserWindow.getAllWindows()[0];
     const r = await dialog.showMessageBox(w, { type: "info", title: "Turon Gold", buttons: ["Hozir yangilash", "Keyinroq"], defaultId: 0, cancelId: 1,
-      message: "Turon Gold " + (info?.version || "") + " tayyor.", detail: "«Hozir yangilash» — dastur yopilib, yangi versiya bilan qayta ochiladi. Loyihalaringiz saqlanadi. «Keyinroq» — dasturni yopganingizda o'zi yangilanadi." });
-    if (r.response === 0) setImmediate(() => au.quitAndInstall(true, true));
+      message: "Turon Gold " + (info?.version || "") + " tayyor.", detail: "«Hozir yangilash» — dastur yopiladi va yangilash oynasi ochiladi. Yangilash tugaguncha (1-2 daqiqa) kuting, keyin dastur o'zi ochiladi. Loyihalaringiz saqlanadi.\n«Keyinroq» — dasturni keyingi ochganingizda yana so'raladi." });
+    if (r.response === 0) setImmediate(() => au.quitAndInstall(false, true));
   });
   const check = () => au.checkForUpdates().catch(() => {});
   setTimeout(check, 6000); setInterval(check, 4 * 3600 * 1000);
@@ -533,10 +539,15 @@ function normalize(pcm, target = .085) { const { rms } = pcmLevel(pcm); if (!rms
 // Gemini TTS so'rovi. 3.8 modellar "text"ni so'zma-so'z o'qiydi — ohang ko'rsatmasi alohida speech_metadata'da beriladi
 // (aks holda inglizcha ko'rsatmalar ham ovoz chiqarib o'qiladi). Eski (3.1 preview) modellar uchun — "ko'rsatma: matn".
 const verbatimTts = m => /3\.8|flash-lite-tts/i.test(m);
-function ttsBody(text, voice, style, plain) {
-  return m => ({ contents: [{ parts: [plain ? { text } : verbatimTts(m) ? { text, speech_metadata: { style } } : { text: style + ": " + text }] }],
-    generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } });
+// text — satr yoki model bo'yicha matn beradigan funksiya (bir nechta qator bitta so'rovda o'qitilganda)
+function ttsBody(text0, voice, style, plain) {
+  return m => { const text = typeof text0 === "function" ? text0(m) : text0; return { contents: [{ parts: [plain ? { text } : verbatimTts(m) ? { text, speech_metadata: { style } } : { text: style + ": " + text }] }],
+    generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }; };
 }
+// Quiz: bir nechta qator bitta so'rovda. 3.8 modellar [long pause] belgisini o'qimaydi, qatorlar orasida ~1-2 s jimlik qiladi
+// (haqiqiy Gemini'da tekshirilgan). Eski modelga belgi berilmaydi — u holda pauza aniq bo'lmaydi va dastur qatorma-qatorga o'tadi.
+const TTS_LINE_PAUSE = "\n\n[long pause]\n\n";
+const ttsLinesText = lines => m => lines.join(verbatimTts(m) ? TTS_LINE_PAUSE : "\n\n");
 // Gemini 3.8 TTS javobi — sarlavhali WAV (audio/wav); eski modellar — sarlavhasiz PCM (audio/L16;rate=…).
 // Ikkalasidan ham toza 16-bit mono PCM va chastota olinadi.
 function ttsPcm(inline) {
@@ -559,25 +570,28 @@ function ttsPcm(inline) {
 }
 // Matnga nisbatan haddan uzun ovoz — model ortiqcha narsa o'qigan (masalan, ko'rsatmani)
 const ttsTooLong = (text, sec) => sec > String(text).length / 5 + 4;
-ipcMain.handle("ai:tts", async (e, { model, text, voice, style, projectId, name }) => {
+ipcMain.handle("ai:tts", async (e, { model, text, lines, voice, style, projectId, name }) => {
   let best = null, lastErr = null;
+  const said = Array.isArray(lines) && lines.length > 1 ? ttsLinesText(lines) : text, plainText = typeof said === "function" ? lines.join("\n\n") : text, pauses = typeof said === "function" ? (lines.length - 1) * 2.5 : 0;
   for (let attempt = 0; attempt < 3; attempt++) {
     // 0: ohang bilan; 1: pichirlasa — qattiqroq ohang; uzun/xato chiqsa — faqat toza matn
     const plain = attempt > 0 && (!best || best.long), st = [style, NO_WHISPER, attempt ? "speak LOUDER and fully voiced, absolutely no whisper" : ""].filter(Boolean).join(". ");
     let res;
-    try { res = await gemini(model, ttsBody(text, voice, st, plain)); }
+    try { res = await gemini(model, ttsBody(said, voice, st, plain)); }
     catch (er) { lastErr = er; if (!plain && /speech_metadata|Unknown name|Invalid JSON payload/i.test(er.message || "")) continue; throw er; }
     const part = res?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
     if (!part) { if (best) break; continue; }
     const { pcm, rate } = ttsPcm(part.inlineData), lv = pcmLevel(pcm);
-    const long = ttsTooLong(text, pcm.length / 2 / rate);
+    const sec = pcm.length / 2 / rate, long = ttsTooLong(plainText, sec - pauses);
+    if (pauses) lv.rms /= Math.sqrt(Math.max(.3, 1 - pauses * .6 / Math.max(1, sec)));   // qatorlar orasidagi jimlik ovoz balandligini past ko'rsatmasin
     const score = (long ? 0 : 10) + lv.rms;
     if (!best || score > best.score) best = { pcm, rate, lv, long, score };
     if (!long && lv.rms >= .045) break;   // to'g'ri uzunlik va oddiy ovoz
   }
   if (!best) throw lastErr || new Error("Gemini ovoz qaytarmadi. Matnni qisqartirib qayta urinib ko'ring.");
   if (best.long) throw new Error("Gemini matndan ortiqcha narsa o'qidi. «Qayta yaratish» tugmasini bosing yoki boshqa ovoz tanlang.");
-  const pcm = normalize(best.pcm), rate = best.rate;
+  // Guruh ovozida jimlik ko'p: balandlik faqat gap qismiga qarab tenglashtiriladi (alohida qator ovozlari bilan bir xil bo'lishi uchun)
+  const pcm = normalize(best.pcm, pauses ? .085 * Math.sqrt(Math.max(.3, 1 - pauses * .6 / Math.max(1, best.pcm.length / 2 / best.rate))) : .085), rate = best.rate;
   const file = await mediaPath(projectId, safeName(name || "ovoz") + ".wav");
   await fsp.writeFile(file, wav(pcm, rate));
   return { url: dataUrl(file), duration: pcm.length / 2 / rate, whisper: best.lv.rms < .045 };

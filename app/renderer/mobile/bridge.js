@@ -199,10 +199,15 @@ function normalize(pcm, target = .085) { const { rms } = pcmLevel(pcm); if (!rms
 // Gemini TTS so'rovi. 3.8 modellar "text"ni so'zma-so'z o'qiydi — ohang ko'rsatmasi alohida speech_metadata'da beriladi
 // (aks holda inglizcha ko'rsatmalar ham ovoz chiqarib o'qiladi). Eski (3.1 preview) modellar uchun — "ko'rsatma: matn".
 const verbatimTts = m => /3\.8|flash-lite-tts/i.test(m);
-function ttsBody(text, voice, style, plain) {
-  return m => ({ contents: [{ parts: [plain ? { text } : verbatimTts(m) ? { text, speech_metadata: { style } } : { text: style + ": " + text }] }],
-    generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } });
+// text — satr yoki model bo'yicha matn beradigan funksiya (bir nechta qator bitta so'rovda o'qitilganda)
+function ttsBody(text0, voice, style, plain) {
+  return m => { const text = typeof text0 === "function" ? text0(m) : text0; return { contents: [{ parts: [plain ? { text } : verbatimTts(m) ? { text, speech_metadata: { style } } : { text: style + ": " + text }] }],
+    generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }; };
 }
+// Quiz: bir nechta qator bitta so'rovda. 3.8 modellar [long pause] belgisini o'qimaydi, qatorlar orasida ~1-2 s jimlik qiladi
+// (haqiqiy Gemini'da tekshirilgan). Eski modelga belgi berilmaydi — u holda pauza aniq bo'lmaydi va dastur qatorma-qatorga o'tadi.
+const TTS_LINE_PAUSE = "\n\n[long pause]\n\n";
+const ttsLinesText = lines => m => lines.join(verbatimTts(m) ? TTS_LINE_PAUSE : "\n\n");
 // Gemini 3.8 TTS javobi — sarlavhali WAV (audio/wav); eski modellar — sarlavhasiz PCM. Ikkalasidan ham 16-bit mono PCM.
 function ttsPcm(inline) {
   const raw = unb64(inline.data || ""), dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength), str = (o, n) => String.fromCharCode(...raw.subarray(o, o + n));
@@ -291,24 +296,27 @@ window.turon = {
       const text = textOf(res); if (!text) throw new Error("Rasmni tasvirlab bo'lmadi. Boshqa rasm tanlab ko'ring.");
       return text.replace(/^["']|["']$/g, "");
     },
-    tts: async ({ model, text, voice, style, projectId, name }) => {
+    tts: async ({ model, text, lines, voice, style, projectId, name }) => {
       let best = null, lastErr = null;
+      const said = Array.isArray(lines) && lines.length > 1 ? ttsLinesText(lines) : text, plainText = typeof said === "function" ? lines.join("\n\n") : text, pauses = typeof said === "function" ? (lines.length - 1) * 2.5 : 0;
       for (let attempt = 0; attempt < 3; attempt++) {
         const plain = attempt > 0 && (!best || best.long), st = [style, NO_WHISPER, attempt ? "speak LOUDER and fully voiced, absolutely no whisper" : ""].filter(Boolean).join(". ");
         let res;
-        try { res = await gemini(model, ttsBody(text, voice, st, plain)); }
+        try { res = await gemini(model, ttsBody(said, voice, st, plain)); }
         catch (er) { lastErr = er; if (!plain && /speech_metadata|Unknown name|Invalid JSON payload/i.test(er.message || "")) continue; throw er; }
         const part = res?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
         if (!part) { if (best) break; continue; }
         const { pcm, rate } = ttsPcm(part.inlineData), lv = pcmLevel(pcm);
-        const long = ttsTooLong(text, pcm.length / rate);
+        const sec = pcm.length / rate, long = ttsTooLong(plainText, sec - pauses);
+        if (pauses) lv.rms /= Math.sqrt(Math.max(.3, 1 - pauses * .6 / Math.max(1, sec)));   // qatorlar orasidagi jimlik ovoz balandligini past ko'rsatmasin
         const score = (long ? 0 : 10) + lv.rms;
         if (!best || score > best.score) best = { pcm, rate, lv, long, score };
         if (!long && lv.rms >= .045) break;
       }
       if (!best) throw lastErr || new Error("Gemini ovoz qaytarmadi. Matnni qisqartirib qayta urinib ko'ring.");
       if (best.long) throw new Error("Gemini matndan ortiqcha narsa o'qidi. «Qayta yaratish» tugmasini bosing yoki boshqa ovoz tanlang.");
-      const pcm = normalize(best.pcm);
+      // Guruh ovozida jimlik ko'p: balandlik faqat gap qismiga qarab tenglashtiriladi
+      const pcm = normalize(best.pcm, pauses ? .085 * Math.sqrt(Math.max(.3, 1 - pauses * .6 / Math.max(1, best.pcm.length / best.rate))) : .085);
       const url = await saveMedia(projectId, safeName(name || "ovoz") + ".wav", wavBytes(pcm, best.rate));
       return { url, duration: pcm.length / best.rate, whisper: best.lv.rms < .045 };
     },

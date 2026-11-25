@@ -5,6 +5,7 @@ import { footer, bindFooter } from "./flow.js";
 import { Player, durationOf, loadBuffer } from "./audio.js";
 import { cutVoice } from "../voicealign.js";
 import { copyText } from "../ui.js";
+import { BATCH_SIZE, PAUSE_HINT, batchLines, splitStrict } from "./voicebatch.js";
 
 // ElevenLabs ovozlari ro'yxati (bir marta yuklanadi)
 let EL_VOICES = null;
@@ -191,6 +192,18 @@ export function renderVoice(body, state) {
     setClip(i, k, { url: r.url, dur: r.duration, voice: P.voice.name });
     state.save();
   }
+  // Bir guruh qatorni bitta Gemini so'rovida o'qitib, qatorlarga bo'lish. Aniq bo'linmasa — false (hech narsa saqlanmaydi).
+  async function generateBatch(grp, n) {
+    const model = state.ctx.settings().models?.tts || DEFAULT_MODELS.tts;
+    const style = STYLES.find(s => s[0] === P.voice.style)?.[2] || "";
+    const lang = LANG_NAME[P.settings.lang];
+    const texts = grp.map(([i, k]) => textOf(i, k));
+    const r = await turon.ai.tts({ model, lines: batchLines(texts), text: batchLines(texts).join("\n\n"), voice: P.voice.name, style: `${style}, in ${lang} language. ${PAUSE_HINT}`, projectId: P.id, name: `ovoz-guruh-${n + 1}-${Date.now()}` });
+    const { segs, why } = splitStrict(await loadBuffer(r.url), texts);
+    if (!segs) { console.warn("[ovoz] guruhni aniq bo'lib bo'lmadi:", why); return false; }
+    grp.forEach(([i, k], j) => setClip(i, k, { url: r.url, off: segs[j].off, dur: segs[j].dur, voice: P.voice.name, batch: true }));
+    state.save(); return true;
+  }
   async function runAll(redo) {
     if (running) { stopFlag = true; return; }
     running = true; stopFlag = false;
@@ -207,7 +220,30 @@ export function renderVoice(body, state) {
       show(); if (left > 0) tick = setInterval(() => { left--; show(); if (left <= 0) clearInterval(tick); }, 1000);
     });
     try {
-      for (const [i, k] of todo) {
+      // Gemini: qatorlarni guruhlab BITTA so'rovda o'qitamiz (limit kutishlari va kunlik limit sarfi ~10 baravar kamayadi).
+      // Guruhni aniq bo'lib bo'lmasa (yoki so'rov xato bersa), o'sha guruh pastdagi qatorma-qator usulda yaratiladi.
+      let rest = todo;
+      if (!eleven() && todo.length > 1) {
+        rest = [];
+        for (let g = 0; g < todo.length && !stopFlag; g += BATCH_SIZE) {
+          const grp = todo.slice(g, g + BATCH_SIZE);
+          if (grp.length < 2) { rest.push(...grp); continue; }
+          btn.innerHTML = `<span class="spin"></span> ${done + 1}–${done + grp.length}/${todo.length} · bitta so'rovda · To'xtatish`;
+          grp.forEach(([i, k]) => pane.querySelector(`[data-line="${i}|${k}"]`)?.classList.add("busy"));
+          let ok = false;
+          try { ok = await generateBatch(grp, g / BATCH_SIZE); }
+          catch (e) { if (/\(429\)/.test(String(e?.message || e)) && /per day|PerDay/i.test(String(e?.message || e))) throw e; console.warn("[ovoz] guruh so'rovi xato, qatorma-qatorga o'tiladi:", e); }
+          if (ok) {
+            done += grp.length;
+            grp.forEach(([i, k]) => { const el = pane.querySelector(`[data-line="${i}|${k}"]`); if (el) el.outerHTML = line(i, k, textOf(i, k), clipOf(i, k)); });
+            stat();
+          } else {
+            grp.forEach(([i, k]) => pane.querySelector(`[data-line="${i}|${k}"]`)?.classList.remove("busy"));
+            rest.push(...grp);
+          }
+        }
+      }
+      for (const [i, k] of rest) {
         if (stopFlag) break;
         btn.innerHTML = `<span class="spin"></span> ${done + 1}/${todo.length} · To'xtatish`;
         pane.querySelector(`[data-line="${i}|${k}"]`)?.classList.add("busy");
