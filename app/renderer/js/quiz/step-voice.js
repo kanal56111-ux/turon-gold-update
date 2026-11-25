@@ -199,7 +199,13 @@ export function renderVoice(body, state) {
     const todo = jobs.filter(([i, k]) => redo || !clipOf(i, k) || badClip(i, k));
     const btn = $(redo ? "#vRedo" : "#vAll"), label = btn.innerHTML;
     $("#vErr").textContent = "";
-    let done = 0;
+    let done = 0, tick = 0;
+    // Bepul Gemini kaliti: daqiqasiga 3 ta ovoz. Limit to'lsa dastur o'zi kutib davom etadi — buni tugmada ko'rsatamiz
+    const offWait = turon.ai.onWait?.(({ secs }) => {
+      clearInterval(tick); let left = secs;
+      const show = () => { if (btn.isConnected) btn.innerHTML = left > 0 ? `<span class="spin"></span> ${done + 1}/${todo.length} · Google limiti: ${left} s kutilmoqda · To'xtatish` : `<span class="spin"></span> ${done + 1}/${todo.length} · To'xtatish`; };
+      show(); if (left > 0) tick = setInterval(() => { left--; show(); if (left <= 0) clearInterval(tick); }, 1000);
+    });
     try {
       for (const [i, k] of todo) {
         if (stopFlag) break;
@@ -210,8 +216,13 @@ export function renderVoice(body, state) {
         stat();
       }
       if (!stopFlag) toast(done ? `${done} ta ovoz tayyor` : "Hamma ovozlar allaqachon bor");
-    } catch (e) { render(); $("#vErr").textContent = errorText(e); }
-    finally { running = false; const b = $(redo ? "#vRedo" : "#vAll"); if (b) b.innerHTML = label; }
+    } catch (e) {
+      render(); const m = errorText(e);
+      $("#vErr").textContent = /\(429\)/.test(m) && /per day|PerDay/i.test(m)
+        ? `Gemini bepul kalitining bugungi ovoz limiti tugadi (${done} ta ovoz tayyor bo'ldi). Bepul kalitda har bir ovoz modelida kuniga taxminan 10 ta ovoz bor. Ertaga davom eting, Sozlamalarda yana bir Gemini kaliti qo'shing yoki ElevenLabs dvigatelini tanlang.`
+        : /\(429\)/.test(m) ? "Gemini limiti to'ldi: " + m.replace(/\s+/g, " ").slice(0, 160) : m;
+    }
+    finally { running = false; clearInterval(tick); try { offWait?.(); } catch {} const b = $(redo ? "#vRedo" : "#vAll"); if (b) b.innerHTML = label; }
   }
 
   pane.addEventListener("change", e => {

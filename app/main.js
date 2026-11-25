@@ -208,15 +208,15 @@ async function keysOf(provider) {
   return keys.map(k => dec(k.secret));
 }
 // Kalitlarni navbat bilan sinab so'rov yuborish (biri tugasa keyingisi)
-async function withKeys(provider, call) {
+async function withKeys(provider, call, opts = {}) {
   let last = "";
   for (const key of await keysOf(provider)) {
     let r;
-    try { r = await call(key); } catch { throw new Error("Internetga ulanib bo'lmadi. Aloqani tekshiring."); }
+    try { r = await call(key); } catch (e) { throw new Error(e?.name === "TimeoutError" || e?.name === "AbortError" ? (opts.timeoutMsg || "Xizmat javob bermadi (vaqt tugadi).") : "Internetga ulanib bo'lmadi. Aloqani tekshiring."); }
     if (r.ok) return r;
     const text = await r.text();
     let msg = text; try { const j = JSON.parse(text); msg = j.error?.message || j.message || j.detail?.message || text; } catch {}
-    last = `${PROVIDERS[provider].name} xatosi (${r.status}): ${msg}`.slice(0, 400);
+    last = `${PROVIDERS[provider].name} xatosi (${r.status}): ${msg}`.slice(0, 1000);
     if (![401, 403, 429, 500, 503].includes(r.status)) break;
   }
   throw new Error(last || "Javob kelmadi.");
@@ -231,20 +231,33 @@ const GEMINI_FALLBACK = {
   image: ["gemini-3.1-flash-image", "gemini-3.1-flash-image-preview", "gemini-3-pro-image"]
 };
 const geminiKind = m => /tts/i.test(m) ? "tts" : /image|banana/i.test(m) ? "image" : "text";
+// Har bir so'rovga vaqt chegarasi: Google javob bermay qolsa, dastur abadiy kutib qotib qolmaydi
+const GEMINI_TIMEOUT = { tts: 90000, image: 180000, text: 180000 };
+const GEMINI_SPENT = new Map();
+// Google limiti sabab kutilayotganini oynaga bildirish (aks holda tugma «qotib qolgandek» ko'rinadi)
+const aiWait = secs => { try { BrowserWindow.getAllWindows().forEach(w => { try { w.webContents.send("ai:wait", { secs }); } catch {} }); } catch {} };
 async function gemini(model, body) {
-  const chain = [model, ...GEMINI_FALLBACK[geminiKind(model)].filter(x => x !== model)];
+  const kind = geminiKind(model), all = [model, ...GEMINI_FALLBACK[kind].filter(x => x !== model)];
+  // Kunlik limiti tugagan modellar shu kun davomida o'tkazib yuboriladi (har safar behuda urinmaslik uchun)
+  const chain = all.filter(m => !(GEMINI_SPENT.get(m) > Date.now())); if (!chain.length) chain.push(...all);
   let lastErr = null;
   for (const m of chain) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0, waits = 0; attempt < 2; attempt++) {
       try {
         const r = await withKeys("gemini", key => net.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
-          method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(typeof body === "function" ? body(m) : body)
-        }));
+          method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(typeof body === "function" ? body(m) : body),
+          signal: AbortSignal.timeout(GEMINI_TIMEOUT[kind])
+        }), { timeoutMsg: `Gemini ${Math.round(GEMINI_TIMEOUT[kind] / 1000)} soniya ichida javob bermadi.` });
         return r.json();
       } catch (e) {
         lastErr = e; const s = String(e.message || e);
         if (/\((404|400)\)/.test(s) && /not found|no longer available|not supported|is not found|unsupported/i.test(s)) break;   // model yopiq → keyingisi
-        if (/\((503|500|429)\)/.test(s)) { if (attempt === 0) { await new Promise(ok => setTimeout(ok, 2000)); continue; } break; } // band → kutib, keyin keyingisi
+        // Bepul tarif: daqiqasiga so'rov limiti (ovozda — 3 ta). Google aytgan vaqtcha kutib, o'sha modelning o'zida davom etamiz
+        // (boshqa ovoz modeliga o'tsa — ovoz tembri o'zgarib qoladi).
+        const wait = /\(429\)/.test(s) && /per minute|PerMinute/i.test(s) ? +(/retry in ([\d.]+)\s*s/i.exec(s)?.[1] || 0) : 0;
+        if (wait > 0 && wait <= 65 && waits < 4) { waits++; attempt--; aiWait(Math.ceil(wait + 1)); await new Promise(ok => setTimeout(ok, (wait + 1) * 1000)); aiWait(0); continue; }
+        if (/\(429\)/.test(s) && /per day|PerDay/i.test(s)) { GEMINI_SPENT.set(m, Date.now() + 3600e3); break; }   // kunlik limit tugadi → keyingi model
+        if (/\((503|500|429)\)|javob bermadi/.test(s)) { if (attempt === 0) { await new Promise(ok => setTimeout(ok, 2000)); continue; } break; } // band → kutib, keyin keyingisi
         throw e;
       }
     }
@@ -524,37 +537,25 @@ function ttsBody(text, voice, style, plain) {
   return m => ({ contents: [{ parts: [plain ? { text } : verbatimTts(m) ? { text, speech_metadata: { style } } : { text: style + ": " + text }] }],
     generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } });
 }
-// Ovozni eshitib tekshirish: Gemini yaratgan ovoz aynan matnni o'qiganini tasdiqlaymiz. Boshida/oxirida ortiqcha gap
-// (masalan, inglizcha ohang ko'rsatmasi) yoki boshqa so'zlar bo'lsa — bu variant qabul qilinmaydi va ovoz toza matn bilan qayta yaratiladi.
-// Kirill → lotin (o'zbek/rus): Gemini matnni boshqa alifboda yozib bersa ham taqqoslash to'g'ri ishlasin
-const CYR = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "yo", ж: "j", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "x", ц: "ts", ч: "ch", ш: "sh", щ: "sh", ъ: "", ы: "i", ь: "", э: "e", ю: "yu", я: "ya", ў: "o", қ: "q", ғ: "g", ҳ: "h" };
-const ttsNorm = s => String(s || "").toLowerCase().replace(/[а-яёўқғҳ]/g, c => CYR[c] ?? c).normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "");
-function ttsDice(a, b) {
-  if (a.length < 2 || b.length < 2) return a === b ? 1 : 0;
-  const m = new Map(); for (let i = 0; i < a.length - 1; i++) { const g = a.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); }
-  let hit = 0; for (let i = 0; i < b.length - 1; i++) { const g = b.slice(i, i + 2), c = m.get(g); if (c) { hit++; m.set(g, c - 1); } }
-  return 2 * hit / (a.length + b.length - 2);
-}
-// null — tekshirib bo'lmadi (kalit/limit) → variant qabul qilinadi; true/false — mos/mos emas
-function ttsMatches(heard, text) {
-  if (heard == null || !String(heard).trim()) return true;
-  const h = ttsNorm(heard), x = ttsNorm(text); if (!x) return true;
-  if (h.length > x.length * 1.4 + 10) return false;      // matndan ancha ko'p gapirilgan
-  if (x.length >= 16) {                                    // matn boshidan oldin yoki oxiridan keyin ortiqcha gap
-    const a = h.indexOf(x.slice(0, 10)), z = h.lastIndexOf(x.slice(-10));
-    if (a > 6 || (z >= 0 && h.length - (z + 10) > 6)) return false;
+// Gemini 3.8 TTS javobi — sarlavhali WAV (audio/wav); eski modellar — sarlavhasiz PCM (audio/L16;rate=…).
+// Ikkalasidan ham toza 16-bit mono PCM va chastota olinadi.
+function ttsPcm(inline) {
+  const buf = Buffer.from(inline.data || "", "base64");
+  if (buf.length > 44 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WAVE") {
+    let o = 12, rate = 24000, ch = 1, bits = 16;
+    while (o + 8 <= buf.length) {
+      const id = buf.toString("ascii", o, o + 4), size = buf.readUInt32LE(o + 4);
+      if (id === "fmt ") { ch = buf.readUInt16LE(o + 10); rate = buf.readUInt32LE(o + 12); bits = buf.readUInt16LE(o + 22); }
+      if (id === "data") {
+        let pcm = buf.subarray(o + 8, Math.min(buf.length, o + 8 + size));
+        if (bits !== 16) throw new Error("Gemini ovozi kutilmagan formatda (" + bits + "-bit).");
+        if (ch > 1) { const n = Math.floor(pcm.length / (2 * ch)), m = Buffer.alloc(n * 2); for (let i = 0; i < n; i++) m.writeInt16LE(pcm.readInt16LE(i * 2 * ch), i * 2); pcm = m; }
+        return { pcm: Buffer.from(pcm), rate };
+      }
+      o += 8 + size + (size & 1);
+    }
   }
-  return ttsDice(h, x) >= .45;
-}
-const TTS_CHECK = text => `Transcribe exactly what is spoken in this audio, word for word, including ANY extra words before or after (for example English instructions). Write it in the same alphabet as this reference text. Reference text: "${String(text).replace(/\s+/g, " ").slice(0, 600)}". Return JSON {"heard":"..."}.`;
-async function ttsHeard(pcm, rate, text) {
-  try {
-    const res = await gemini(await gTextModel(), { contents: [{ parts: [{ inlineData: { mimeType: "audio/wav", data: wav(pcm, rate).toString("base64") } }, { text: TTS_CHECK(text) }] }],
-      generationConfig: { responseMimeType: "application/json", temperature: 0 } });
-    const txt = (res?.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
-    const h = JSON.parse(txt.match(/\{[\s\S]*\}/)?.[0] || "{}").heard;
-    return typeof h === "string" ? h : null;
-  } catch { return null; }
+  return { pcm: buf, rate: Number(/rate=(\d+)/.exec(inline.mimeType || "")?.[1] || 24000) };
 }
 // Matnga nisbatan haddan uzun ovoz — model ortiqcha narsa o'qigan (masalan, ko'rsatmani)
 const ttsTooLong = (text, sec) => sec > String(text).length / 5 + 4;
@@ -568,9 +569,8 @@ ipcMain.handle("ai:tts", async (e, { model, text, voice, style, projectId, name 
     catch (er) { lastErr = er; if (!plain && /speech_metadata|Unknown name|Invalid JSON payload/i.test(er.message || "")) continue; throw er; }
     const part = res?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
     if (!part) { if (best) break; continue; }
-    const rate = Number(/rate=(\d+)/.exec(part.inlineData.mimeType || "")?.[1] || 24000), pcm = Buffer.from(part.inlineData.data, "base64"), lv = pcmLevel(pcm);
-    let long = ttsTooLong(text, pcm.length / 2 / rate);
-    if (!long && !ttsMatches(await ttsHeard(pcm, rate, text), text)) long = true;
+    const { pcm, rate } = ttsPcm(part.inlineData), lv = pcmLevel(pcm);
+    const long = ttsTooLong(text, pcm.length / 2 / rate);
     const score = (long ? 0 : 10) + lv.rms;
     if (!best || score > best.score) best = { pcm, rate, lv, long, score };
     if (!long && lv.rms >= .045) break;   // to'g'ri uzunlik va oddiy ovoz
