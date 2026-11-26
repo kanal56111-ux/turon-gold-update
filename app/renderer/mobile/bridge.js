@@ -10,6 +10,7 @@ const Cap = window.Capacitor;
 const plugin = n => Cap?.registerPlugin ? Cap.registerPlugin(n) : null;
 const FS = plugin("Filesystem"), Share = plugin("Share"), Browser = plugin("Browser"), AppP = plugin("App");
 const Gallery = Cap?.getPlatform?.() === "android" ? plugin("GallerySaver") : null;   // mobile/native/android-src/GallerySaverPlugin.java
+const Installer = Cap?.getPlatform?.() === "android" ? plugin("ApkInstaller") : null; // mobile/native/android-src/ApkInstaller.java
 const DIR = "DATA";
 const VERSION = window.TURON_VERSION || "2.0.0";
 const UPDATE_REPO = "kanal56111-ux/turon-gold-update";
@@ -604,6 +605,16 @@ async function checkUpdate(manual) {
     const asset = (j.assets || []).find(a => isAndroid() ? /\.apk$/i.test(a.name) : /\.ipa$/i.test(a.name));
     if (!asset) return manual ? "Yangi versiya " + v + " hali tayyorlanmoqda." : "";
     if (!manual && !confirm(`Turon Gold ${v} chiqdi. Yuklab olib o'rnatasizmi? Loyihalaringiz saqlanib qoladi.`)) return "";
+    // Android: APK ilovaning o'zida yuklanadi va o'rnatish oynasi ochiladi. Brauzerda yuklansa, brauzer
+    // «xavfli fayl — baribir yuklansinmi?» deb so'rab, javob berilmaguncha 100% da to'xtab turardi.
+    if (isAndroid() && Installer) {
+      const t = document.getElementById("toast"), show = m => { if (t) { t.textContent = m; t.classList.remove("bad"); t.hidden = false; } };
+      const sub = await Installer.addListener("progress", p => show(`Yangilanish yuklanmoqda: ${p.pct >= 0 ? p.pct + "%" : Math.round(p.done / 1048576) + " MB"}`));
+      try { show("Yangilanish yuklanmoqda…"); await Installer.install({ url: asset.browser_download_url }); }
+      catch (er) { console.warn("apk:", er); await window.turon.shell.open(asset.browser_download_url); return "Ilova ichida yuklab bo'lmadi — brauzerda yuklanmoqda."; }
+      finally { sub?.remove?.(); if (t) t.hidden = true; }
+      return "O'rnatish oynasi ochildi — «O'rnatish»ni bosing. Loyihalaringiz saqlanib qoladi.";
+    }
     await window.turon.shell.open(asset.browser_download_url);
     return isAndroid() ? "Yangi versiya yuklanmoqda — tugagach faylni ochib «O'rnatish»ni bosing." : "Yangi .ipa yuklanmoqda — uni Sideloadly bilan o'rnating.";
   } catch { return "Yangilanishni tekshirib bo'lmadi. Internetni tekshiring."; }
