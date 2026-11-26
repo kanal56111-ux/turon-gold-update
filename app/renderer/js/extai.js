@@ -20,6 +20,7 @@ export function openAI(id, text) {
   copyText(text);
   const ai = AIS.find(x => x[0] === id); if (!ai) return;
   const q = encodeURIComponent(text), url = ai[3] && q.length < 14000 ? ai[3](q) : ai[2];
+  if (turon.platform === "mobile") { (turon.shell.openApp || turon.shell.open)(url); return toast(`Matn nusxalandi — ${ai[1]} chatiga bosib turib «Вставить / Qo'yish» ni tanlang`); }
   turon.shell.open(url); if (url === ai[2]) toast(`${ai[1]} ochildi — chatga Ctrl+V bilan qo'ying`);
 }
 export const aiButtonsHtml = () => `<div class="pw-ais">${AIS.map(([id, name]) => `<button class="pw-ai ${id}" data-ai="${id}"><i class="pw-dot">${name[0]}</i>${name}</button>`).join("")}<button class="pw-ai copy" data-ai="copy">${icon("copy")} Nusxalash</button></div>`;

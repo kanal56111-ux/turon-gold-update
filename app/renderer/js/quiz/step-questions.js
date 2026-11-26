@@ -516,7 +516,25 @@ export function renderQuestions(body, state) {
     box.innerHTML = P.questions.map((q, i) => `<div class="wp-q${i === target ? " on" : ""}${q.image ? " done" : ""}" data-wq="${i}"><b>${i + 1}</b><span>${esc(q.imagePrompt || q.q)}</span>
       <button class="icon-btn sm" data-wcopy="${i}" title="Promptni nusxalash">${icon("copy")}</button></div>`).join("");
   }
+  // Telefonda kompyuterdagi yon panel (ichki brauzer + «o'ng tugma») ishlamaydi va ekranga sig'masdi:
+  // o'rniga oddiy oyna — sayt telefon brauzerida ochiladi, saqlangan rasm shu yerning o'zidan savolga qo'yiladi.
+  async function mobilePanel(kind) {
+    if (target < 0) { target = nextTarget(); markTarget(); }
+    const n = target + 1, url = kind === "flow" ? "https://labs.google/fx/tools/flow" : kind === "img" ? imgUrl() : pinUrl();
+    const name = kind === "flow" ? "Google Flow" : kind === "img" ? "Rasm qidirish" : "Pinterest";
+    const v = await modal(`<h3>${icon("search")} ${name} · ${n}-savol</h3>
+      <ol class="muted" style="margin:8px 0 4px;padding-left:20px;line-height:1.55">
+        <li>«Saytni ochish» — ${name} telefon brauzerida ochiladi${kind === "flow" ? " (promptni avval nusxalang)" : ` («${esc(searchKw())}» qidiriladi)`}.</li>
+        <li>Yoqqan rasmni bosib turing → «Rasmni yuklab olish / Saqlash».</li>
+        <li>Ilovaga qayting va «Galereyadan qo'yish» ni bosing — rasm ${n}-savolga tushadi.</li></ol>`,
+      [{ v: "cancel", l: "Yopish", cls: "ghost" }, ...(kind === "flow" ? [{ v: "copy", l: "Promptni nusxalash", cls: "ghost" }] : []), { v: "open", l: "Saytni ochish", cls: "ghost" }, { v: "pick", l: "Galereyadan qo'yish", cls: "gold" }],
+      card => { const a = card.querySelector(".modal-actions"); if (a) a.style.flexWrap = "wrap"; });
+    if (v === "copy") { copyText(P.questions[target]?.imagePrompt || P.questions[target]?.q || ""); return mobilePanel(kind); }
+    if (v === "open") { turon.shell.open(url); return mobilePanel(kind); }
+    if (v === "pick") { const i = target; await pickImages(i, false); target = P.questions.findIndex(q => !q.image); markTarget(); }
+  }
   async function openPanel(kind) {
+    if (turon.platform === "mobile") return mobilePanel(kind);
     await turon.flow.target(P.id);
     if (target < 0) { target = nextTarget(); markTarget(); }
     closePanel();

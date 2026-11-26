@@ -38,10 +38,14 @@ async function base() {
 // iPhone'da ilova yangilanganda papka manzili o'zgaradi — saqlangan manzillar shu yerda yangisiga almashtiriladi
 const fixUrls = (text, b) => text.replace(/(?:capacitor|https?):\/\/localhost\/_capacitor_file_\/[^"]*?\/projects\//g, b + "/");
 const relOf = async url => { const b = await base(); return url.startsWith(b + "/") ? "projects/" + decodeURIComponent(url.slice(b.length + 1)) : null; };
+// writeBlob faqat veb-versiyadagi (iPhone) o'zimizning fayl tizimida bor. Android'da Capacitor plagini istalgan nomga
+// funksiya qaytaradi (FS.writeBlob ham «bor» ko'rinadi), lekin chaqirilganda «not implemented on android» xatosi beradi —
+// shu sabab Androidda fayl yozish (rasm, ovoz, tayyor video) to'xtab qolgan edi. Endi platforma aniq tekshiriladi.
+const WEB_FS = () => Cap?.getPlatform?.() === "web" && typeof FS?.writeBlob === "function";
 async function writeBytes(path, bytes) {
   const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), CH = 3 * 1024 * 1024;   // 3 ga karrali — base64 bo'laklari to'g'ri ulanadi
   // Veb-versiya (iPhone): bir martada, base64siz. Bo'laklab qo'shish har safar butun faylni qayta yozardi — katta audio/videoda dastur qotardi
-  if (FS.writeBlob) { await FS.writeBlob({ path, blob: new Blob([u]) }); return; }
+  if (WEB_FS()) { await FS.writeBlob({ path, blob: new Blob([u]) }); return; }
   await FS.writeFile({ path, data: b64(u.subarray(0, CH)), directory: DIR, recursive: true });
   for (let o = CH; o < u.length; o += CH) await FS.appendFile({ path, data: b64(u.subarray(o, o + CH)), directory: DIR });
 }
@@ -515,7 +519,7 @@ window.turon = {
       if (bytes instanceof Blob) {
         // Veb-versiya (iPhone): Blob bir martada saqlanadi. Avval 3 MB bo'laklab base64 orqali qayta-qayta yozilardi —
         // katta videoda xotira tugab, sahifa qorayib yopilib qolardi.
-        if (FS.writeBlob) await FS.writeBlob({ path: rel, blob: bytes });
+        if (WEB_FS()) await FS.writeBlob({ path: rel, blob: bytes });
         else await writeBytes(rel, new Uint8Array(await bytes.arrayBuffer()));
       } else await writeBytes(rel, bytes);
       const { uri } = await FS.getUri({ path: rel, directory: DIR });
@@ -533,7 +537,16 @@ window.turon = {
   },
   shell: {
     open: async url => { if (!/^https?:\/\//.test(url)) return; if (Browser) await Browser.open({ url }).catch(() => window.open(url, "_blank")); else window.open(url, "_blank"); },
-    show: async () => {}
+    show: async () => {},
+    // ChatGPT / Claude / Gemini: Androidda o'z ilovasi ochilsin (o'rnatilmagan bo'lsa — brauzer).
+    // Browser.open ichki brauzer (Custom Tab) ochadi va ilovaga o'tmaydi; oddiy havola bosilganda esa Capacitor
+    // tashqi manzilni Android'ga (ACTION_VIEW) beradi — Android uni ilovasi bo'lsa ilovada ochadi.
+    openApp: async url => {
+      if (!/^https?:\/\//.test(url)) return;
+      if (Cap?.getPlatform?.() !== "android") return window.turon.shell.open(url);
+      const a = document.createElement("a"); a.href = url; a.rel = "noopener"; a.style.display = "none";
+      document.body.appendChild(a); a.click(); a.remove();
+    }
   }
 };
 
@@ -555,11 +568,24 @@ new MutationObserver(ms => {
 }).observe(document.documentElement, { childList: true, subtree: true });
 
 /* ---------------- Android: orqaga tugmasi ---------------- */
+// Avval tugma tanlagichi hech bir bo'limdagi «Orqaga» / «Bosh sahifa» tugmasiga mos kelmasdi — shuning uchun
+// har doim ilovadan chiqib ketardi. Endi: oyna → yon panel → bo'limdagi «Orqaga» → «Bosh sahifa» / «Shablonlar» →
+// bosh sahifa; bosh sahifada esa ikki marta bosilsa chiqadi.
+let exitAsk = 0;
 AppP?.addListener?.("backButton", () => {
   const modal = document.getElementById("modal");
-  if (modal && !modal.hidden) { modal.hidden = true; return; }
-  const back = document.querySelector('[data-back], .back, #backBtn');
-  if (back) back.click(); else if (history.length > 1) history.back(); else AppP.exitApp?.();
+  if (modal && !modal.hidden) { modal.click(); return; }   // oynani odatdagidek yopadi (natija: bekor)
+  const vis = el => !!el && el.offsetParent !== null && !el.disabled;
+  const pick = sel => [...document.querySelectorAll(sel)].find(vis);
+  const close = pick(".webpanel [data-wclose], .save-ov [data-close], [data-ovclose]"); if (close) return close.click();
+  const back = pick(".qfoot [data-nav], .qfoot [data-go2], .qfoot [data-back]")
+    || pick("#qBack, #sBack, #mBack, #mjBack, .back-row [data-go], [data-back], #backBtn");
+  if (back) return back.click();
+  if (!document.getElementById("hero")) { const home = pick('[data-go="home"]'); if (home) return home.click(); }
+  if (Date.now() - exitAsk < 2000) return AppP.exitApp?.();
+  exitAsk = Date.now();
+  const t = document.getElementById("toast");
+  if (t) { t.textContent = "Chiqish uchun yana bir marta bosing"; t.classList.remove("bad"); t.hidden = false; setTimeout(() => { t.hidden = true; }, 2000); }
 });
 
 /* ---------------- yangilanish (Android: yangi APK; iPhone: xabar) ---------------- */
