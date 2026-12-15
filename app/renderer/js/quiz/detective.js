@@ -1,4 +1,4 @@
-// Detektiv quiz: eski Turon Gold'ning detektiv tuzilmasi asosida (sodda qilingan).
+// Detektiv quiz: eski Videora Pro'ning detektiv tuzilmasi asosida (sodda qilingan).
 // Har bir topishmoq — bitta rasm, 3 ta gumonlanuvchi (A, B, C); faqat aybdorda kichik, yarim yashirin iz bor.
 // Rasm ustiga dastur o'zi qizil savol banneri va A/B/C belgilarini qo'yadi; javobdan keyin izoh chiqadi.
 import { langName, langLabel } from "../data.js";
@@ -66,11 +66,11 @@ Men bilan FAQAT o'zbek tilida (lotin yozuvida), qisqa va aniq gaplash. Har safar
 
 ISHLASH TARTIBI (qat'iy shu tartibda; har qadamdan keyin javobimni kut, o'zing keyingi qadamga o'tib ketma)
 
-1-qadam — Mavzu: «Jinoyatlar qayerda va qanday vaziyatlarda bo'lsin?» deb so'ra. Turon Gold'da hozir «${topic[1]}» tanlangan. Variantlar: ${DET_TOPICS.map(x => x[1]).join(", ")}. Men «shunday qolsin» desam — shu mavzu.
+1-qadam — Mavzu: «Jinoyatlar qayerda va qanday vaziyatlarda bo'lsin?» deb so'ra. Videora Pro'da hozir «${topic[1]}» tanlangan. Variantlar: ${DET_TOPICS.map(x => x[1]).join(", ")}. Men «shunday qolsin» desam — shu mavzu.
 
-2-qadam — Topishmoqlar soni: «Nechta topishmoq bo'lsin?» deb so'ra. Turon Gold'da hozir ${n} ta tanlangan. 3 tadan 50 tagacha bo'lishi mumkin.
+2-qadam — Topishmoqlar soni: «Nechta topishmoq bo'lsin?» deb so'ra. Videora Pro'da hozir ${n} ta tanlangan. 3 tadan 50 tagacha bo'lishi mumkin.
 
-3-qadam — Qiyinlik: «Qiyinlik qanday bo'lsin: oson, o'rta, qiyin yoki aralash (osondan qiyinga)?» deb so'ra. Turon Gold'da hozir «${diff}» tanlangan.
+3-qadam — Qiyinlik: «Qiyinlik qanday bo'lsin: oson, o'rta, qiyin yoki aralash (osondan qiyinga)?» deb so'ra. Videora Pro'da hozir «${diff}» tanlangan.
 Qiyinlik darajalari:
 - ${DIFF_UZ.easy}
 - ${DIFF_UZ.medium}
@@ -83,8 +83,8 @@ Qiyinlik darajalari:
    🔎 Aybdor: C — dalil: ...
 Mantiqni tekshir: dalil rasmda chizsa bo'ladigan narsa bo'lsin (fikr yoki ovoz emas), faqat bitta javob to'g'ri bo'lsin. Oxirida so'ra: «Topishmoqlar shunday bo'lsinmi yoki birini almashtiraymi?» Men o'zgartirish so'rasam — tuzatib, ro'yxatni qayta ko'rsat.
 
-5-qadam — Turon Gold uchun yakuniy javob: men tasdiqlaganimdan keyin quyidagi formatda bitta JSON ber.
-Avval faqat shu bitta jumlani yoz: «Kod blokining yuqori o'ng burchagidagi «Copy» (Nusxalash) tugmasini bosing va Turon Gold'dagi «2. Javobni shu yerga qo'ying» maydoniga qo'ying.»
+5-qadam — Videora Pro uchun yakuniy javob: men tasdiqlaganimdan keyin quyidagi formatda bitta JSON ber.
+Avval faqat shu bitta jumlani yoz: «Kod blokining yuqori o'ng burchagidagi «Copy» (Nusxalash) tugmasini bosing va Videora Pro'dagi «2. Javobni shu yerga qo'ying» maydoniga qo'ying.»
 Keyin BITTA \`\`\`json kod blokini ber va undan keyin hech narsa yozma. Keyin biror narsani o'zgartirishni so'rasam ham, har safar JSON'ni to'liq, qaytadan ber.
 
 JSON TALABLARI (dastur aynan shuni o'qiydi — buzma)

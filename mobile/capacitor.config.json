@@ -1,6 +1,6 @@
 {
   "appId": "uz.turongold.app",
-  "appName": "Turon Gold",
+  "appName": "Videora Pro",
   "webDir": "www",
   "backgroundColor": "#131021",
   "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false },

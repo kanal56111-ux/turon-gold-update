@@ -47,7 +47,7 @@ Return only JSON:
 }
 /* ---- Tashqi AI (ChatGPT, Gemini, Claude, DeepSeek) uchun SYSTEM PROMPT ----
    Videora'dagi Monster System prompti uslubida: AI o'zbekcha gaplashadi, avval aniqlashtiruvchi savollar beradi
-   (yo'nalish, savollar soni, qiyinlik), qoralamani ko'rsatib tasdiq oladi, oxirida Turon Gold o'qiydigan toza JSON beradi. */
+   (yo'nalish, savollar soni, qiyinlik), qoralamani ko'rsatib tasdiq oladi, oxirida Videora Pro o'qiydigan toza JSON beradi. */
 const TOPIC_ASK = {
   carLogo: "Qaysi mashinalar bo'lsin? Masalan: hammaga tanish mashhur brendlar; sport mashinalari va superkarlar; faqat Yevropa, Yaponiya, Koreya yoki Amerika brendlari; aralash.",
   car: "Savollar nimalar haqida bo'lsin? Masalan: modellar, qaysi davlatda ishlab chiqarilgani, tarix va rekordlar, dvigatel va tezlik, mashhur mashinalar yoki aralash.",
@@ -76,7 +76,7 @@ export function systemPrompt(P) {
 
 «${tp?.name || "Quiz"}» — YouTube quiz video uchun savollar yozuvchi yordamchi
 
-Sen Turon Gold dasturi uchun YouTube quiz videolariga savollar tayyorlaydigan tajribali muallifsan. Mavzu: ${tp?.brief || "umumiy bilim"}.${format}
+Sen Videora Pro dasturi uchun YouTube quiz videolariga savollar tayyorlaydigan tajribali muallifsan. Mavzu: ${tp?.brief || "umumiy bilim"}.${format}
 Men bilan FAQAT o'zbek tilida (lotin yozuvida), qisqa va aniq gaplash. Har safar yangi, takrorlanmaydigan savollar tuz — oldingi javoblaringni qayta ishlatma.
 
 ISHLASH TARTIBI (qat'iy shu tartibda; har qadamdan keyin javobimni kut, o'zing keyingi qadamga o'tib ketma)
@@ -84,7 +84,7 @@ ISHLASH TARTIBI (qat'iy shu tartibda; har qadamdan keyin javobimni kut, o'zing k
 1-qadam — Yo'nalish: ${ask}
 Javobimdan keyin tanlangan yo'nalishni bir jumlada takrorla va «Shu bo'yicha davom etaymi?» deb so'ra.
 
-2-qadam — Soni: «Nechta ${unit} bo'lsin?» deb so'ra (har bir ${unit} — bitta savol). Turon Gold'da hozir ${n} ta tanlangan — men «shunday qolsin» desam, ${n} ta bo'ladi. 3 tadan 50 tagacha bo'lishi mumkin.
+2-qadam — Soni: «Nechta ${unit} bo'lsin?» deb so'ra (har bir ${unit} — bitta savol). Videora Pro'da hozir ${n} ta tanlangan — men «shunday qolsin» desam, ${n} ta bo'ladi. 3 tadan 50 tagacha bo'lishi mumkin.
 
 3-qadam — Qiyinlik: «Savollar osondan qiyinga borsinmi (tavsiya), hammasi osonmi yoki hammasi qiyinmi?» deb so'ra.
 
@@ -94,8 +94,8 @@ Javobimdan keyin tanlangan yo'nalishni bir jumlada takrorla va «Shu bo'yicha da
    ✅ To'g'ri javob: B
 Har bir faktni tekshir — noto'g'ri yoki bahsli fakt bo'lmasin, savollar takrorlanmasin. Oxirida so'ra: «Savollar shunday bo'lsinmi yoki biror savolni almashtiraymi?» Men o'zgartirish so'rasam — tuzatib, ro'yxatni qayta ko'rsat.
 
-5-qadam — Turon Gold uchun yakuniy javob: men tasdiqlaganimdan keyin quyidagi formatda bitta JSON ber.
-Avval faqat shu bitta jumlani yoz: «Kod blokining yuqori o'ng burchagidagi «Copy» (Nusxalash) tugmasini bosing va Turon Gold'dagi «2. Javobni shu yerga qo'ying» maydoniga qo'ying.»
+5-qadam — Videora Pro uchun yakuniy javob: men tasdiqlaganimdan keyin quyidagi formatda bitta JSON ber.
+Avval faqat shu bitta jumlani yoz: «Kod blokining yuqori o'ng burchagidagi «Copy» (Nusxalash) tugmasini bosing va Videora Pro'dagi «2. Javobni shu yerga qo'ying» maydoniga qo'ying.»
 Keyin BITTA \`\`\`json kod blokini ber va undan keyin hech narsa yozma. Keyin men biror narsani o'zgartirishni so'rasam ham, har safar JSON'ni to'liq, qaytadan ber.
 
 JSON TALABLARI (dastur aynan shuni o'qiydi — buzma)
@@ -540,7 +540,7 @@ export function renderQuestions(body, state) {
     closePanel();
     const el = document.createElement("aside"); el.className = "webpanel";
     el.innerHTML = `<div class="wp-head"><div class="seg sm"><button data-wk="flow" class="${kind === "flow" ? "on" : ""}">${icon("sparkle")} Google Flow</button><button data-wk="img" class="${kind === "img" ? "on" : ""}">${icon("search")} Rasm qidirish</button><button data-wk="pin" class="${kind === "pin" ? "on" : ""}">${icon("search")} Pinterest</button></div>
-      <span class="wp-hint">${kind === "flow" ? "Promptni nusxalang → Flow'da yarating → yuklab oling: rasm belgilangan savolga o'zi tushadi" : kind === "img" ? "Ro'yxatdan o'tish shart emas: rasm ustida o'ng tugma → \"Turon Gold: savolga qo'yish\" (katta rasm o'zi olinadi)" : "Rasm ustida o'ng tugma → \"Turon Gold: savolga qo'yish\""}</span>
+      <span class="wp-hint">${kind === "flow" ? "Promptni nusxalang → Flow'da yarating → yuklab oling: rasm belgilangan savolga o'zi tushadi" : kind === "img" ? "Ro'yxatdan o'tish shart emas: rasm ustida o'ng tugma → \"Videora Pro: savolga qo'yish\" (katta rasm o'zi olinadi)" : "Rasm ustida o'ng tugma → \"Videora Pro: savolga qo'yish\""}</span>
       <button class="icon-btn" data-wclose title="Yopish">${icon("x")}</button></div>
       <div class="wp-body">${kind === "flow" ? `<div class="wp-side"><div class="row"><b>Promptlar</b><span class="grow"></span><button class="btn xs" data-wall>${icon("copy")} Hammasi</button></div><div class="wp-prompts"></div></div>` : ""}
       <webview src="${kind === "flow" ? "https://labs.google/fx/tools/flow" : kind === "img" ? imgUrl() : pinUrl()}" partition="persist:${kind === "flow" ? "flow" : "web"}"></webview></div>`;

@@ -524,14 +524,14 @@ window.turon = {
         else await writeBytes(rel, new Uint8Array(await bytes.arrayBuffer()));
       } else await writeBytes(rel, bytes);
       const { uri } = await FS.getUri({ path: rel, directory: DIR });
-      // Android: video ilovaning yopiq papkasida qolib, Galereyada ko'rinmasdi — endi o'zi Galereyaga (Movies/Turon Gold) saqlanadi.
+      // Android: video ilovaning yopiq papkasida qolib, Galereyada ko'rinmasdi — endi o'zi Galereyaga (Movies/Videora Pro) saqlanadi.
       let shown = uri;
       if (Cap?.getPlatform?.() === "android" && Gallery) {
         const file = rel.split("/").pop();
-        try { const g = await Gallery.saveVideo({ path: uri, name: file }); shown = `Galereyaga saqlandi: ${g?.folder || "Movies/Turon Gold"}/${file}`; }
+        try { const g = await Gallery.saveVideo({ path: uri, name: file }); shown = `Galereyaga saqlandi: ${g?.folder || "Movies/Videora Pro"}/${file}`; }
         catch (er) { console.warn("gallery:", er); shown = `Galereyaga saqlab bo'lmadi (${er?.message || er}). Keyingi oynada «Saqlash» ni tanlang.`; }
       }
-      try { await Share.share({ title: "Turon Gold video", files: [uri], dialogTitle: "Videoni saqlash yoki yuborish" }); }
+      try { await Share.share({ title: "Videora Pro video", files: [uri], dialogTitle: "Videoni saqlash yoki yuborish" }); }
       catch (er) { if (!/cancel/i.test(String(er?.message || er))) console.warn("share:", er); }
       return shown;
     }
@@ -604,7 +604,7 @@ async function checkUpdate(manual) {
     if (verNum(v) <= verNum(VERSION)) return "Sizda eng yangi versiya: " + VERSION;
     const asset = (j.assets || []).find(a => isAndroid() ? /\.apk$/i.test(a.name) : /\.ipa$/i.test(a.name));
     if (!asset) return manual ? "Yangi versiya " + v + " hali tayyorlanmoqda." : "";
-    if (!manual && !confirm(`Turon Gold ${v} chiqdi. Yuklab olib o'rnatasizmi? Loyihalaringiz saqlanib qoladi.`)) return "";
+    if (!manual && !confirm(`Videora Pro ${v} chiqdi. Yuklab olib o'rnatasizmi? Loyihalaringiz saqlanib qoladi.`)) return "";
     // Android: APK ilovaning o'zida yuklanadi va o'rnatish oynasi ochiladi. Brauzerda yuklansa, brauzer
     // «xavfli fayl — baribir yuklansinmi?» deb so'rab, javob berilmaguncha 100% da to'xtab turardi.
     if (isAndroid() && Installer) {

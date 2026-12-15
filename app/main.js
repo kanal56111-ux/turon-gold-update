@@ -8,6 +8,8 @@ const fsp = require("node:fs/promises");
 const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
+// Nom «Videora Pro» bo'ldi, lekin ma'lumotlar papkasi eskicha qoladi: loyihalar, kalit va sozlamalar yo'qolmasin.
+try { app.setPath("userData", path.join(app.getPath("appData"), "Turon Gold")); } catch {}
 
 const logCrash = msg => {
   try { fs.appendFileSync(path.join(app.getPath('userData'), 'crash.log'), `[${new Date().toISOString()}] ${msg}\n`); } catch {}
@@ -54,7 +56,7 @@ const fromDataUrl = url => { const u = new URL(url); return u.host === "turon" &
 function createWindow() {
   const win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1180, minHeight: 720,
-    title: "Turon Gold", backgroundColor: "#131021", autoHideMenuBar: true, show: false,
+    title: "Videora Pro", backgroundColor: "#131021", autoHideMenuBar: true, show: false,
     icon: path.join(ASSETS, "brand", "logo.png"),
     webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, webviewTag: true, preload: path.join(__dirname, "preload.js") }
   });
@@ -102,8 +104,8 @@ function setupAutoUpdate() {
     au.autoDownload = false;
     au.on("update-available", async info => {
       const w = BrowserWindow.getAllWindows()[0];
-      const r = await dialog.showMessageBox(w, { type: "info", title: "Turon Gold", buttons: ["Yuklab olish", "Keyinroq"], defaultId: 0, cancelId: 1,
-        message: "Turon Gold " + (info?.version || "") + " chiqdi.", detail: "Yangi .dmg faylni oching va Turon Gold'ni Applications papkasiga qayta torting (eskisining ustiga). Loyihalaringiz saqlanib qoladi." });
+      const r = await dialog.showMessageBox(w, { type: "info", title: "Videora Pro", buttons: ["Yuklab olish", "Keyinroq"], defaultId: 0, cancelId: 1,
+        message: "Videora Pro " + (info?.version || "") + " chiqdi.", detail: "Yangi .dmg faylni oching va Videora Pro'ni Applications papkasiga qayta torting (eskisining ustiga). Loyihalaringiz saqlanib qoladi." });
       if (r.response === 0) shell.openExternal("https://github.com/kanal56111-ux/turon-gold-update/releases/latest");
     });
     const check = () => au.checkForUpdates().catch(() => {});
@@ -119,8 +121,8 @@ function setupAutoUpdate() {
   au.on("update-downloaded", async info => {
     if (asked) return; asked = true;
     const w = BrowserWindow.getAllWindows()[0];
-    const r = await dialog.showMessageBox(w, { type: "info", title: "Turon Gold", buttons: ["Hozir yangilash", "Keyinroq"], defaultId: 0, cancelId: 1,
-      message: "Turon Gold " + (info?.version || "") + " tayyor.", detail: "«Hozir yangilash» — dastur yopiladi va yangilash oynasi ochiladi. Yangilash tugaguncha (1-2 daqiqa) kuting, keyin dastur o'zi ochiladi. Loyihalaringiz saqlanadi.\n«Keyinroq» — dasturni keyingi ochganingizda yana so'raladi." });
+    const r = await dialog.showMessageBox(w, { type: "info", title: "Videora Pro", buttons: ["Hozir yangilash", "Keyinroq"], defaultId: 0, cancelId: 1,
+      message: "Videora Pro " + (info?.version || "") + " tayyor.", detail: "«Hozir yangilash» — dastur yopiladi va yangilash oynasi ochiladi. Yangilash tugaguncha (1-2 daqiqa) kuting, keyin dastur o'zi ochiladi. Loyihalaringiz saqlanadi.\n«Keyinroq» — dasturni keyingi ochganingizda yana so'raladi." });
     if (r.response === 0) setImmediate(() => au.quitAndInstall(false, true));
   });
   const check = () => au.checkForUpdates().catch(() => {});
@@ -518,7 +520,7 @@ app.on("web-contents-created", (e, contents) => {
     // Bing rasm qidiruvi: kichik rasm havolasida asl katta rasm manzili bor (mediaurl=…) — avval o'shani olamiz, bo'lmasa kichigini
     let orig = ""; try { const m = new URL(p.linkURL || "", "https://www.bing.com").searchParams.get("mediaurl"); if (/^https?:\/\//i.test(m || "")) orig = m; } catch {}
     const send = { url: orig || p.srcURL, fallback: orig ? p.srcURL : "" };
-    Menu.buildFromTemplate([{ label: "Turon Gold: savolga qo'yish", click: () => { if (webTarget && !webTarget.wc.isDestroyed()) webTarget.wc.send("flow:imageUrl", send); } },
+    Menu.buildFromTemplate([{ label: "Videora Pro: savolga qo'yish", click: () => { if (webTarget && !webTarget.wc.isDestroyed()) webTarget.wc.send("flow:imageUrl", send); } },
       { label: "Rasmni nusxalash", click: () => contents.copyImageAt(p.x, p.y) }]).popup();
   });
 });

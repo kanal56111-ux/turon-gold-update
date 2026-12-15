@@ -273,7 +273,7 @@ function settings(tab = "keys") {
     };
   }
   if (tab === "about") turon.version().then(v => {
-    body.innerHTML = `<h3 style="margin-top:0">Turon Gold</h3><p class="muted">Versiya ${esc(v)} · YouTube uchun video tayyorlash</p>
+    body.innerHTML = `<h3 style="margin-top:0">Videora Pro</h3><p class="muted">Versiya ${esc(v)} · YouTube uchun video tayyorlash</p>
       <div class="row"><button class="btn gold" id="updBtn">${icon("refresh")} Yangilanishni tekshirish</button><span class="muted" id="updMsg"></span></div>`;
     $("#updBtn").onclick = async () => { $("#updMsg").textContent = "Tekshirilmoqda…"; try { $("#updMsg").textContent = await turon.update(); } catch (e) { $("#updMsg").textContent = errorText(e); } };
   });

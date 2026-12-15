@@ -34,7 +34,7 @@ public class ApkInstaller extends Plugin {
             try {
                 File dir = new File(getContext().getCacheDir(), "updates");
                 if (!dir.exists() && !dir.mkdirs()) throw new Exception("papka yaratilmadi");
-                File apk = new File(dir, "TuronGold-update.apk");
+                File apk = new File(dir, "VideoraPro-update.apk");
                 download(url, apk);
                 Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".apkprovider", apk);
                 Intent i = new Intent(Intent.ACTION_VIEW);
@@ -55,7 +55,7 @@ public class ApkInstaller extends Plugin {
             c = (HttpURLConnection) new URL(url).openConnection();
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(20000); c.setReadTimeout(60000);
-            c.setRequestProperty("User-Agent", "TuronGold-Android");
+            c.setRequestProperty("User-Agent", "VideoraPro-Android");
             int code = c.getResponseCode();
             if (code >= 300 && code < 400) { url = new URL(new URL(url), c.getHeaderField("Location")).toString(); c.disconnect(); continue; }
             if (code != 200) throw new Exception("server javobi " + code);

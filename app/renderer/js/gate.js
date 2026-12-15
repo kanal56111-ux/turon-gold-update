@@ -88,7 +88,7 @@ export function startGate() {
     const fail = (t, x) => { err.textContent = t; err.hidden = false; if (x) x.focus(); };
     return [
       steps(1),
-      el("div", { class: "gate-hero" }, el("div", { class: "gate-logo" }, el("img", { src: logo, alt: "Turon Gold" })),
+      el("div", { class: "gate-hero" }, el("div", { class: "gate-logo" }, el("img", { src: logo, alt: "Videora Pro" })),
         el("h2", {}, "Roʻyxatdan oʻtish"), el("p", {}, "Roʻyxatdan oʻting — keyin shu qurilma uchun kalit olasiz.")),
       iosBrowser() && el("p", { class: "gate-small", style: "color:#f5c568;margin:0 0 6px" }, "iPhone: avval Safari'da «Ulashish → Bosh ekranga qoʻshish» qiling va dasturni bosh ekrandagi belgidan oching. Roʻyxatdan oʻtish va kalitni oʻsha yerda qiling — Safari va bosh ekrandagi dastur xotirasi alohida."),
       field("Ismingiz", name), field("Telefon raqam", phone), field("Telegram username", tg),
@@ -113,12 +113,12 @@ export function startGate() {
       el("h2", {}, "Kalit olish"),
       el("p", {}, "Kalit faqat shu qurilmada ishlaydi va yangilanishdan keyin ham saqlanadi."),
       el("div", { class: "gate-id" }, el("small", {}, "Qurilma ID"), el("strong", {}, shown(id)), copy),
-      el("ol", {}, ["Qurilma ID’ni nusxalang.", "Turon botni oching va ID’ni yuboring.", "Bot yuborgan kalitni keyingi oynaga qoʻying."]
+      el("ol", {}, ["Qurilma ID’ni nusxalang.", "Telegram botni oching va ID’ni yuboring.", "Bot yuborgan kalitni keyingi oynaga qoʻying."]
         .map((t, i) => el("li", {}, el("b", {}, String(i + 1)), el("span", {}, t)))),
       el("button", { type: "button", class: "btn gold", onClick: async () => {
         try { await navigator.clipboard.writeText(shown(id)); } catch {}
         openUrl("https://t.me/" + BOT); setTimeout(() => show("enter"), 600);
-      } }, "Turon botdan kalit olish"),
+      } }, "Botdan kalit olish"),
       el("button", { type: "button", class: "btn", onClick: () => show("enter") }, "Kalitim bor"),
       el("p", { class: "gate-small" }, "Tugma bosilganda ID oʻzi nusxalanadi — chatga qoʻyib yuboring.")
     ];
@@ -134,7 +134,7 @@ export function startGate() {
     go.addEventListener("click", async () => {
       go.disabled = true;
       if (await verify(input.value, id)) { store({ licence: input.value.trim().replace(/\s+/g, "") }); licensed = true; show("done"); }
-      else { err.textContent = "Bu kalit shu qurilmaga mos emas. Turon botga aynan shu Qurilma ID’ni yuborib kalit oling."; err.hidden = false; row.classList.add("bad"); go.disabled = false; }
+      else { err.textContent = "Bu kalit shu qurilmaga mos emas. Botga aynan shu Qurilma ID’ni yuborib kalit oling."; err.hidden = false; row.classList.add("bad"); go.disabled = false; }
     });
     return [
       steps(3), back("key"),
@@ -152,7 +152,7 @@ export function startGate() {
     return [
       tick,
       el("div", { class: "gate-hero" }, el("h2", {}, full ? "Faollashtirildi!" : "Tayyor!"),
-        el("p", {}, full ? "Turon Gold shu qurilmada toʻliq ochildi." : "Turon Gold sinov rejimida ochildi. Kalit tizimi ulangach, kalit soʻraladi.")),
+        el("p", {}, full ? "Videora Pro shu qurilmada toʻliq ochildi." : "Videora Pro sinov rejimida ochildi. Kalit tizimi ulangach, kalit soʻraladi.")),
       el("span", { class: "gate-pill" }, (full ? "Litsenziya · " : "Sinov · ") + shown(id)),
       el("button", { type: "button", class: "btn gold", onClick: open }, "Boshlash")
     ];

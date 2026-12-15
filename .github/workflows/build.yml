@@ -1,7 +1,7 @@
-# Turon Gold 2 — bitta koddan 4 ta versiya: Windows (.exe), Mac (.dmg), Android (.apk), iPhone (.ipa)
+# Videora Pro — bitta koddan 4 ta versiya: Windows (.exe), Mac (.dmg), Android (.apk), iPhone (.ipa)
 # «v2» shoxchasiga push bo'lganda yig'iladi. assets/ papkasi bor bo'lsa va UPDATE_TOKEN berilgan bo'lsa,
 # tayyor fayllar ochiq «turon-gold-update» relizlariga chiqadi — o'rnatilgan dasturlar shu yerdan yangilanadi.
-name: Turon Gold 2 — yig'ish
+name: Videora Pro — yig'ish
 on:
   push:
     branches: [v2]
@@ -9,6 +9,10 @@ on:
 
 env:
   UPDATE_REPO: kanal56111-ux/turon-gold-update
+
+# Kod endi o'sha «turon-gold-update» omborining o'zida: relizlar uchun omborning o'z tokeni yetadi.
+permissions:
+  contents: write
 
 jobs:
   version:
@@ -29,11 +33,11 @@ jobs:
       - name: Reliz tayyorlash
         if: steps.v.outputs.assets == 'yes'
         env:
-          GH_TOKEN: ${{ secrets.UPDATE_TOKEN }}
+          GH_TOKEN: ${{ secrets.UPDATE_TOKEN || github.token }}
         run: |
           [ -z "$GH_TOKEN" ] && exit 0
           T=v${{ steps.v.outputs.ver }}
-          gh release view $T -R $UPDATE_REPO >/dev/null 2>&1 || gh release create $T -R $UPDATE_REPO --title "Turon Gold ${{ steps.v.outputs.ver }}" --notes "Windows: .exe · Mac: .dmg · Android: .apk · iPhone: .ipa (Sideloadly)" --latest
+          gh release view $T -R $UPDATE_REPO >/dev/null 2>&1 || gh release create $T -R $UPDATE_REPO --title "Videora Pro ${{ steps.v.outputs.ver }}" --notes "Windows: .exe · Mac: .dmg · Android: .apk · iPhone: .ipa (Sideloadly)" --latest
 
   windows:
     needs: version
@@ -60,7 +64,7 @@ jobs:
           ls dist
       - name: Relizga chiqarish
         if: needs.version.outputs.assets == 'yes'
-        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN }}" }
+        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN || github.token }}" }
         run: |
           [ -z "$GH_TOKEN" ] && exit 0
           gh release upload v${{ needs.version.outputs.ver }} -R $UPDATE_REPO --clobber app/dist/*.exe app/dist/*.blockmap app/dist/latest.yml
@@ -94,7 +98,7 @@ jobs:
           ls dist
       - name: Relizga chiqarish
         if: needs.version.outputs.assets == 'yes'
-        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN }}" }
+        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN || github.token }}" }
         run: |
           [ -z "$GH_TOKEN" ] && exit 0
           F="app/dist/*.dmg app/dist/*.zip"; [ -f app/dist/latest-mac.yml ] && F="$F app/dist/latest-mac.yml"
@@ -117,7 +121,7 @@ jobs:
           npm install --no-audit --no-fund
           node build-www.cjs ${{ needs.version.outputs.ver }}
           npx cap add android
-          # Galereyaga saqlash plagini (mobile/native/android-src) — tayyor video Movies/Turon Gold ga tushadi
+          # Galereyaga saqlash plagini (mobile/native/android-src) — tayyor video Movies/Videora Pro ga tushadi
           J=android/app/src/main/java/uz/turongold/app; test -f $J/MainActivity.java
           cp native/android-src/*.java $J/
           M=android/app/src/main/AndroidManifest.xml
@@ -132,7 +136,7 @@ jobs:
           G=android/app/build.gradle
           sed -i -E "s/versionCode [0-9]+/versionCode ${{ needs.version.outputs.code }}/; s/versionName \"[^\"]*\"/versionName \"${{ needs.version.outputs.ver }}\"/" $G
           grep -E "versionCode|versionName|applicationId" $G
-          # ikonka: Turon Gold logotipi
+          # ikonka: Videora Pro logotipi
           for d in android/app/src/main/res/mipmap-*; do
             for f in ic_launcher.png ic_launcher_round.png ic_launcher_foreground.png; do
               [ -f "$d/$f" ] || continue
@@ -146,7 +150,7 @@ jobs:
           ./gradlew assembleRelease --no-daemon
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           IN=app/build/outputs/apk/release/app-release-unsigned.apk
-          OUT=$GITHUB_WORKSPACE/TuronGold-Android-${{ needs.version.outputs.ver }}.apk
+          OUT=$GITHUB_WORKSPACE/VideoraPro-Android-${{ needs.version.outputs.ver }}.apk
           $BT/zipalign -f -p 4 $IN /tmp/aligned.apk
           if [ -n "$ANDROID_KEY" ]; then echo "$ANDROID_KEY" | base64 -d > /tmp/turon.jks; KS=/tmp/turon.jks; PASS=turongold-key; ALIAS=turon
           else keytool -genkeypair -keystore /tmp/dbg.jks -storetype PKCS12 -alias turon -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Debug"; KS=/tmp/dbg.jks; PASS=android; ALIAS=turon; echo "::warning::ANDROID_KEY yo'q — vaqtinchalik kalit"; fi
@@ -154,10 +158,10 @@ jobs:
           $BT/apksigner verify $OUT && ls -la $OUT
       - name: Relizga chiqarish
         if: needs.version.outputs.assets == 'yes'
-        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN }}" }
+        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN || github.token }}" }
         run: |
           [ -z "$GH_TOKEN" ] || [ -z "$ANDROID_KEY" ] && exit 0
-          gh release upload v${{ needs.version.outputs.ver }} -R $UPDATE_REPO --clobber TuronGold-Android-*.apk
+          gh release upload v${{ needs.version.outputs.ver }} -R $UPDATE_REPO --clobber VideoraPro-Android-*.apk
 
   ios:
     needs: version
@@ -188,13 +192,13 @@ jobs:
           xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -destination "generic/platform=iOS" \
             -archivePath /tmp/App.xcarchive archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -20
           mkdir -p /tmp/ipa/Payload && cp -R /tmp/App.xcarchive/Products/Applications/App.app /tmp/ipa/Payload/
-          cd /tmp/ipa && zip -qry $GITHUB_WORKSPACE/TuronGold-iPhone-${{ needs.version.outputs.ver }}.ipa Payload && ls -la $GITHUB_WORKSPACE/*.ipa
+          cd /tmp/ipa && zip -qry $GITHUB_WORKSPACE/VideoraPro-iPhone-${{ needs.version.outputs.ver }}.ipa Payload && ls -la $GITHUB_WORKSPACE/*.ipa
       - name: Relizga chiqarish
         if: needs.version.outputs.assets == 'yes'
-        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN }}" }
+        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN || github.token }}" }
         run: |
           [ -z "$GH_TOKEN" ] && exit 0
-          gh release upload v${{ needs.version.outputs.ver }} -R $UPDATE_REPO --clobber TuronGold-iPhone-*.ipa
+          gh release upload v${{ needs.version.outputs.ver }} -R $UPDATE_REPO --clobber VideoraPro-iPhone-*.ipa
 
   # iPhone (va istalgan brauzer) uchun veb-ilova: ochiq «turon-gold-update» omborining GitHub Pages sahifasiga joylanadi.
   # Manzil: https://kanal56111-ux.github.io/turon-gold-update/ — Safari'da ochib «Bosh ekranga qo'shish».
@@ -214,12 +218,12 @@ jobs:
           convert app/build/icon.png -resize 180x180 -background "#131021" -flatten mobile/web-out/apple-touch-icon.png
           du -sh mobile/web-out
       - name: GitHub Pages'ga joylash
-        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN }}" }
+        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN || github.token }}" }
         run: |
           [ -z "$GH_TOKEN" ] && { echo "::warning::UPDATE_TOKEN yo'q — veb-ilova joylanmadi"; exit 0; }
           cd mobile/web-out
-          git init -q -b gh-pages && git config user.name "Turon Gold" && git config user.email "actions@github.com"
-          git add -A && git commit -qm "Turon Gold veb-ilova ${{ needs.version.outputs.ver }}"
+          git init -q -b gh-pages && git config user.name "Videora Pro" && git config user.email "actions@github.com"
+          git add -A && git commit -qm "Videora Pro veb-ilova ${{ needs.version.outputs.ver }}"
           git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${UPDATE_REPO}.git" gh-pages
           # Pages yoqilmagan bo'lsa — yoqishga urinamiz (token ruxsati yetmasa, omborning Settings → Pages'da qo'lda yoqiladi)
           gh api repos/${UPDATE_REPO}/pages >/dev/null 2>&1 || gh api -X POST repos/${UPDATE_REPO}/pages -f "source[branch]=gh-pages" -f "source[path]=/" || echo "::warning::GitHub Pages'ni avtomatik yoqib bo'lmadi — Settings → Pages → Branch: gh-pages"
@@ -234,7 +238,7 @@ jobs:
     steps:
       # Tayyor fayllar relizdan olinadi (Actions artefakt xotirasi limitiga bog'liq emas)
       - name: Relizdan yuklab olish
-        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN }}" }
+        env: { GH_TOKEN: "${{ secrets.UPDATE_TOKEN || github.token }}" }
         run: |
           mkdir -p art && gh release download v${{ needs.version.outputs.ver }} -R $UPDATE_REPO -D art -p "*.exe" -p "*.dmg" -p "*.apk" -p "*.ipa" || true
           ls -la art
@@ -244,5 +248,5 @@ jobs:
           cd out && for f in *; do s=$(stat -c %s "$f"); if [ $s -gt 95000000 ]; then split -b 90m -d "$f" "$f.part-" && rm "$f"; fi; done
           echo "${{ needs.version.outputs.ver }} ${{ github.sha }}" > version.txt; ls -la
           git init -q -b builds-v2 && git config user.name "github-actions" && git config user.email "actions@github.com"
-          git add -A && git commit -qm "Turon Gold ${{ needs.version.outputs.ver }}"
+          git add -A && git commit -qm "Videora Pro ${{ needs.version.outputs.ver }}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" builds-v2

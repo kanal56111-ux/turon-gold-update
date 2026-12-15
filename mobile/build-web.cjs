@@ -21,7 +21,7 @@ const head = `<link rel="manifest" href="${BASE}manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Turon Gold">
+<meta name="apple-mobile-web-app-title" content="Videora Pro">
 <meta name="theme-color" content="#131021">
 <link rel="apple-touch-icon" href="${BASE}apple-touch-icon.png">
 <script src="${BASE}mobile/capweb.js" data-base="${BASE}"></script>
@@ -31,7 +31,7 @@ html = mobileIndex(html, { extraHead: head });
 fs.writeFileSync(path.join(OUT, "index.html"), html);
 fs.writeFileSync(path.join(OUT, "sw.js"), fs.readFileSync(path.join(__dirname, "web", "sw.js"), "utf8").replace("__VERSION__", VERSION));
 fs.writeFileSync(path.join(OUT, "manifest.webmanifest"), JSON.stringify({
-  name: "Turon Gold", short_name: "Turon Gold", description: "Video yaratish studiyasi", id: BASE, start_url: BASE + "index.html", scope: BASE,
+  name: "Videora Pro", short_name: "Videora Pro", description: "Video yaratish studiyasi", id: BASE, start_url: BASE + "index.html", scope: BASE,
   display: "standalone", orientation: "any", background_color: "#131021", theme_color: "#131021",
   icons: [{ src: BASE + "icon-192.png", sizes: "192x192", type: "image/png" }, { src: BASE + "icon-512.png", sizes: "512x512", type: "image/png" },
     { src: BASE + "icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }, { src: BASE + "apple-touch-icon.png", sizes: "180x180", type: "image/png" }]

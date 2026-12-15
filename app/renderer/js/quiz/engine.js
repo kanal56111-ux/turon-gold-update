@@ -54,7 +54,7 @@ export function defaultLook() {
     think: "L002", win: "L003", drawChar: "kid",
     timer: "stripes", clock: "alarm-blue", showClock: true, mark: "check", cmt: "pill-red", cmtOn: false,
     trans: "auto", intro: "classic", hookStyle: "classic", hookOn: true, outro: "classic-fon",
-    font: "Luckiest Guy", qColor: "#ffffff", hl: "#ffd23f", showWm: true, wmText: "TURON GOLD",
+    font: "Luckiest Guy", qColor: "#ffffff", hl: "#ffd23f", showWm: true, wmText: "VIDEORA PRO",
     music: "file-6", sfx: { trans: "auto", tick: "clock", timeup: "x.buzzer", ans: "ding", hook: "trans.impact", word: "x.softpop", cmt: "x.notif", outro: "ans.fanfare" },
     vol: { music: 35, sfx: 80, voice: 100 }, mute: {}, pos: {}, hide: {}, cmtWhere: "last"
   };

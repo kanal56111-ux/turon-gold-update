@@ -1,6 +1,6 @@
 package uz.turongold.app;
 
-// Tayyor videoni telefon Galereyasiga saqlash (Movies/Turon Gold).
+// Tayyor videoni telefon Galereyasiga saqlash (Movies/Videora Pro).
 // Sabab: ilova videoni o'zining yopiq papkasiga (files/exports) yozardi — Galereya u yerni ko'rmaydi,
 // «Ulashish» oynasida esa ko'p Android telefonlarda «Galereyaga saqlash» tugmasi yo'q.
 // Android 10+ : MediaStore orqali (ruxsat so'ralmaydi). Android 9 va pastda: WRITE_EXTERNAL_STORAGE ruxsati + MediaScanner.
@@ -33,7 +33,7 @@ import java.io.OutputStream;
     @Permission(alias = "storage", strings = { Manifest.permission.WRITE_EXTERNAL_STORAGE })
 })
 public class GallerySaverPlugin extends Plugin {
-    private static final String FOLDER = "Turon Gold";
+    private static final String FOLDER = "Videora Pro";
 
     @PluginMethod
     public void saveVideo(PluginCall call) {
